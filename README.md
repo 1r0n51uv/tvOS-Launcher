@@ -1,7 +1,7 @@
-# tvOS Launcher (`v2.2.5`)
+# tvOS Launcher (`v2.3.0`)
 
 > 🇹🇷 **Türkçe dokümantasyon ve kurulum rehberi için:** **[README_TR.md (Türkçe)](README_TR.md)**  
-> 📦 **Download Latest APK (`v2.2.5`):** **[GitHub Releases](https://github.com/techgenius1/tvOS-Launcher/releases/latest)**
+> 📦 **Download Latest APK (`v2.3.0`):** **[GitHub Releases](https://github.com/techgenius1/tvOS-Launcher/releases/latest)**
 
 ![tvOS Launcher Header](screenshots_en/Header_EN.jpg)
 
@@ -16,9 +16,10 @@ Fork di [techgenius1/tvOS-Launcher](https://github.com/techgenius1/tvOS-Launcher
 - **Card Sorgenti** nella Home: fino a 4 dispositivi collegati agli ingressi della TV (all'inizio Switch, PS5 e PC su HDMI 1, 2 e 3). Un tocco apre un popup con le sorgenti e OK porta la TV su quell'ingresso; la card si aggiorna da sola quando un dispositivo si accende o si spegne. Nome, ingresso, immagine e ordine si cambiano dalla TV con «Modifica sorgenti» nel popup (o Impostazioni Home → widget → Sorgenti); le immagini tue vanno in `Android/data/com.techgenius.tvoslauncher/files/sources/` sulla TV. Su Fire TV l'HDMI si apre nel riproduttore a tutto schermo del launcher, perché quello di Amazon è riservato alle sue app.
 - **Tema stagionale** (Impostazioni → Aspetto e scene): Natale con luci che brillano e neve, automatico dal 1 dicembre al 6 gennaio oppure fisso, oppure nessuno (`Themes.java`).
 - **Calcio solo europeo**: Champions, Europa e Conference League, Nations League, Mondiali ed Europei, e i campionati e le coppe di Italia, Inghilterra, Spagna, Germania, Francia, Paesi Bassi e Portogallo. Squadra preferita di default: Napoli. ESPN non accetta più intervalli di date, quindi le partite si leggono un giorno alla volta per 7 giorni.
-- **Tolto il non occidentale**: widget Preghiere e Cricket, campionati turchi, azeri, sauditi e altri, paesi di notizie e «Più visti» fuori dall'Occidente, e le lingue turco, azero, hindi, arabo, giapponese, cinese, coreano ed ebraico.
-- **Italiano completo**: `I18nIt.java` traduce circa 850 testi che il dizionario condiviso lasciava in inglese (Impostazioni, configurazione guidata, CleanYourTV, Button Mapper, meteo, ricerca). I testi composti usano formati `%s` per poterli tradurre.
-
+- **Tolto il non occidentale**: widget Preghiere e Cricket, campionati turchi, azeri, sauditi, americani e altri, e paesi di notizie e «Più visti» fuori dall'Occidente.
+- **Solo italiano e inglese**: upstream ha 20 lingue, qui restano `res/values` (inglese) e `res/values-it`. I testi delle funzioni del fork (Sorgenti, tema, Fire TV) sono in `I18nIt.java`.
+- **Fire TV**: con «Correggi il tasto Home» le Impostazioni di Fire OS restano raggiungibili, e la Home Amazon lascia il posto a tvOS Launcher in circa mezzo secondo.
+- **Aggiornamenti dal fork**: l'app scarica le release di `1r0n51uv/tvOS-Launcher`.
 ---
 
 ## ✨ Highlights & Features
@@ -104,8 +105,8 @@ Fork di [techgenius1/tvOS-Launcher](https://github.com/techgenius1/tvOS-Launcher
   - **Secure Mode (Default & Recommended)**: Grants permissions once and immediately closes network ADB (`adb_enabled = 0`).
   - **Persistent ADB Mode**: Keeps network ADB open for runtime debloating, Recent Apps management, and silent background auto-updates.
 
-- **17 Supported Languages (Full RTL Support for Hebrew & Arabic)**
-  - Fully localized across **English, Turkish, Azerbaijani (Azərbaycan dili), Swedish, Hindi, Spanish, French, German, Italian, Russian, Portuguese, Brazilian Portuguese (Português do Brasil), Arabic, Japanese, Chinese, Korean (한국어), and Hebrew (עברית)** with right-to-left UI mirroring for both Hebrew and Arabic.
+- **Languages (Full RTL Support for Hebrew & Arabic)**
+  - Localized in **English, Turkish, Azerbaijani (Azərbaycan dili), Swedish, Hindi, Spanish, French, German, Italian, Russian, Polish, Portuguese, Brazilian Portuguese (Português do Brasil), Arabic, Japanese, Chinese, Korean (한국어), Hebrew (עברית), and Vietnamese (Tiếng Việt)** with right-to-left UI mirroring for both Hebrew and Arabic.
 
 - **Multi-User Profiles & Live Weather**
   - Up to 3 profiles, each with its own app order, hidden apps, and Continue Watching list, plus a free 5-day weather forecast via Open-Meteo, MET Norway, or wttr.in (no API key required).

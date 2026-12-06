@@ -9,14 +9,27 @@ about what we changed.
 
 The list for people is the "Questo fork" section of `README.md`; for the agent, in short:
 
-- **Home**: Sources card (`Sources.java`: list saved in the "sources" prefs, edited in Settings → `sources_mgr`; built-in images in `assets/sources/`; `SourcePlayerActivity` plays HDMI through TvView on Fire OS), seasonal theme (`Themes.java`),
-  `HomeDashboard.java` heavily reworked (about 1500 lines): expect conflicts there on almost every sync.
-- **Removed on purpose**: Prayer Times and Cricket widgets, non-Western leagues, news countries and UI
-  languages (Turkish, Azeri, Hindi, Arabic, Japanese, Chinese, Korean, Hebrew). If upstream changes
-  those, keep them removed.
-- **Football**: European competitions only, ESPN read one day at a time for 7 days, Napoli as default.
-- **Italian**: `I18nIt.java` translates the strings the shared dictionary in `I18n.java` leaves in English
-  (`it("English text", "Testo italiano");`, one per line). Composed texts use `%s` formats.
+- **Home**: Sources card (`Sources.java`: list saved in the "sources" prefs, edited in Settings →
+  `sources_mgr`; built-in images in `assets/sources/`; `SourcePlayerActivity` plays HDMI through TvView on
+  Fire OS, where Amazon's player needs a signature permission), seasonal theme (`Themes.java`, hooked in
+  `MainActivity` and in Settings → Look). In `HomeDashboard.java` the fork's code is the Sources block, the
+  widget registry (`DEFAULT_WIDGET_IDS`), the football lists and the country lists: keep the diff that small.
+- **Removed on purpose**: Prayer Times and Cricket widgets (left out of `DEFAULT_WIDGET_IDS` and of
+  Settings; upstream's code for them stays, unreachable, to keep syncs simple), non-European leagues and
+  teams, news/releases countries outside the West. If upstream changes those, keep them removed.
+- **Languages: English and Italian only.** Delete every other `res/values-xx` upstream adds and keep
+  `I18n.LANGUAGE_CODES = { LANG_EN, LANG_IT }`.
+- **Football**: European competitions only (`LEAGUES`, `POPULAR_TEAMS` and the "all" codes in
+  `fetchFootballMatches`), Napoli as default favourite.
+- **Strings**: since 2.3.0 upstream keeps its texts in `res/values/strings.xml` (+ `values-it`) read with
+  `I18n.resourceString(c, R.string.x)`; take those from upstream. The fork's own texts don't go in
+  strings.xml: they stay in the code in English through `I18n.s(c, "English", null)` / `I18n.t(c, key)`
+  (and `tr(...)` in `SettingsActivity`), with the Italian in `I18nIt.java` (`it("English", "Italiano");`)
+  and t() keys' English in `I18nIt.EN`. That keeps syncs free of strings.xml conflicts.
+- **Fire TV Home fix** (`PowerService`): `isStockHomeWindow` lets Fire OS Settings
+  (`com.amazon.tv.launcher/.ui.MainSettingsActivity`) through, `sendStockHomeBack` waits 500 ms only when a
+  Settings trampoline window came just before. `Inputs.open` sends passthrough inputs to
+  `SourcePlayerActivity` on Fire OS and prefers the live TV app for the tuner.
 - **Updates point at the fork**: `AppUpdater.GITHUB_API_LATEST` and `GITHUB_FALLBACK_APK` use
   `1r0n51uv/tvOS-Launcher`. Never take upstream's value here.
 - **Fork automation**: `.github/workflows/` (`ci.yml`, `release.yml`, `fork-sync.yml`),
