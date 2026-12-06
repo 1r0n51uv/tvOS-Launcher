@@ -9,7 +9,7 @@ about what we changed.
 
 The list for people is the "Questo fork" section of `README.md`; for the agent, in short:
 
-- **Home**: Sources card (`Sources.DEVICES`, images in `assets/sources/`), seasonal theme (`Themes.java`),
+- **Home**: Sources card (`Sources.java`: list saved in the "sources" prefs, edited in Settings → `sources_mgr`; built-in images in `assets/sources/`; `SourcePlayerActivity` plays HDMI through TvView on Fire OS), seasonal theme (`Themes.java`),
   `HomeDashboard.java` heavily reworked (about 1500 lines): expect conflicts there on almost every sync.
 - **Removed on purpose**: Prayer Times and Cricket widgets, non-Western leagues, news countries and UI
   languages (Turkish, Azeri, Hindi, Arabic, Japanese, Chinese, Korean, Hebrew). If upstream changes
