@@ -5,6 +5,7 @@ Novità del fork italiano, la più recente in alto. Il workflow Release pubblica
 ## [2.2.7]
 
 - Fire TV: con la correzione del tasto Home attiva si aprono di nuovo le Impostazioni di Fire OS. Stanno nello stesso pacchetto della Home Amazon (`com.amazon.tv.launcher`), quindi la correzione ora rimanda a tvOS Launcher solo la Home vera e propria, come già faceva su Google TV.
+- Fire TV: premendo Home, tvOS Launcher compare prima (circa mezzo secondo invece di un secondo e mezzo). L'attesa resta solo quando si stanno aprendo le Impostazioni.
 
 ## [2.2.6]
 

@@ -1149,11 +1149,30 @@ public class PowerService extends AccessibilityService {
         return true;
     }
 
-    // Fire OS opens its Settings by starting HomeActivity_vNext first and MainSettingsActivity right
-    // after it. So the Amazon home is sent back only if it is still in front a moment later: any other
-    // window in between (Settings, an app) cancels it.
+    // Fire OS opens its Settings through a trampoline window of com.amazon.tv.settings (or the quick
+    // settings panel), then HomeActivity_vNext, then MainSettingsActivity about 300 ms later. Only when
+    // the Amazon home follows such a window is it sent back after a short wait, which the Settings window
+    // cancels. After the Home key the previous window is an app or an input, so it goes back at once.
     private static final long FIRE_HOME_SETTLE_MS = 500L;
+    private static final long FIRE_SETTINGS_TRAMPOLINE_MS = 1500L;
     private static Runnable pendingStockHome;
+    private static volatile String lastWindowPkg = "";
+    private static volatile long lastWindowAtMs;
+    private static volatile String prevWindowPkg = "";
+    private static volatile long prevWindowAtMs;
+
+    private static void noteWindow(String pkg) {
+        prevWindowPkg = lastWindowPkg;
+        prevWindowAtMs = lastWindowAtMs;
+        lastWindowPkg = pkg;
+        lastWindowAtMs = SystemClock.uptimeMillis();
+    }
+
+    private static boolean openingFireSettings() {
+        return prevWindowPkg.startsWith("com.amazon.tv.")
+                && prevWindowPkg.contains("settings")
+                && SystemClock.uptimeMillis() - prevWindowAtMs < FIRE_SETTINGS_TRAMPOLINE_MS;
+    }
 
     private static void cancelPendingStockHome() {
         if (pendingStockHome != null) {
@@ -1163,7 +1182,7 @@ public class PowerService extends AccessibilityService {
     }
 
     private void sendStockHomeBack(String pkg) {
-        if (!"com.amazon.tv.launcher".equals(pkg)) {
+        if (!"com.amazon.tv.launcher".equals(pkg) || !openingFireSettings()) {
             BootReceiver.launchHomeImmediately(this);
             return;
         }
@@ -1184,6 +1203,7 @@ public class PowerService extends AccessibilityService {
             // Ignore system UI overlays (volume dialog, toast, status bar) when updating game state
             if (!"com.android.systemui".equals(fgPkg) && !"android".equals(fgPkg)) {
                 cancelPendingStockHome();
+                noteWindow(fgPkg);
                 boolean isGame = isGameOrEmulatorPackage(this, fgPkg);
                 foregroundIsGame = isGame;
                 setKeyFilteringEnabled(!isGame);
