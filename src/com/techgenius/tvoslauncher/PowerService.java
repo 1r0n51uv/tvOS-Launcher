@@ -1136,6 +1136,46 @@ public class PowerService extends AccessibilityService {
         if (instance != null) next(instance);
     }
 
+    /**
+     * True when a window of a stock launcher package is its home screen. Google TV and Fire OS keep
+     * other screens in the launcher package too (Google TV's dashboard and account prompts, Fire TV's
+     * whole Settings in com.amazon.tv.launcher/.ui.MainSettingsActivity): those must stay reachable,
+     * so for these two only a HomeActivity window is sent back to tvOS Launcher.
+     */
+    static boolean isStockHomeWindow(String pkg, CharSequence cls) {
+        if ("com.google.android.apps.tv.launcherx".equals(pkg) || "com.amazon.tv.launcher".equals(pkg)) {
+            return cls != null && cls.toString().contains("HomeActivity");
+        }
+        return true;
+    }
+
+    // Fire OS opens its Settings by starting HomeActivity_vNext first and MainSettingsActivity right
+    // after it. So the Amazon home is sent back only if it is still in front a moment later: any other
+    // window in between (Settings, an app) cancels it.
+    private static final long FIRE_HOME_SETTLE_MS = 500L;
+    private static Runnable pendingStockHome;
+
+    private static void cancelPendingStockHome() {
+        if (pendingStockHome != null) {
+            handler.removeCallbacks(pendingStockHome);
+            pendingStockHome = null;
+        }
+    }
+
+    private void sendStockHomeBack(String pkg) {
+        if (!"com.amazon.tv.launcher".equals(pkg)) {
+            BootReceiver.launchHomeImmediately(this);
+            return;
+        }
+        cancelPendingStockHome();
+        Runnable r = () -> {
+            pendingStockHome = null;
+            BootReceiver.launchHomeImmediately(PowerService.this);
+        };
+        pendingStockHome = r;
+        handler.postDelayed(r, FIRE_HOME_SETTLE_MS);
+    }
+
     @Override
     public void onAccessibilityEvent(AccessibilityEvent e) {
         if (e != null && e.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && e.getPackageName() != null) {
@@ -1143,6 +1183,7 @@ public class PowerService extends AccessibilityService {
             String clsName = e.getClassName() != null ? e.getClassName().toString() : "";
             // Ignore system UI overlays (volume dialog, toast, status bar) when updating game state
             if (!"com.android.systemui".equals(fgPkg) && !"android".equals(fgPkg)) {
+                cancelPendingStockHome();
                 boolean isGame = isGameOrEmulatorPackage(this, fgPkg);
                 foregroundIsGame = isGame;
                 setKeyFilteringEnabled(!isGame);
@@ -1164,15 +1205,10 @@ public class PowerService extends AccessibilityService {
             // On Google TV & Fire OS, the OS intercepts KEYCODE_HOME before onKeyEvent and launches the stock launcher.
             // When Home Button Fix is enabled, intercept its window immediately!
             if (ButtonMapper.isHomeFixEnabled(this)) {
-                if (Perms.isAnySystemLauncherPackage(this, fgPkg)) {
-                    CharSequence cls = e.getClassName();
-                    if ("com.google.android.apps.tv.launcherx".equals(fgPkg)
-                            && (cls == null || !cls.toString().contains("HomeActivity"))) {
-                        // Allow Google TV Dashboard / Quick Settings and ReauthActivity through
-                    } else {
-                        BootReceiver.launchHomeImmediately(this);
-                        return;
-                    }
+                if (Perms.isAnySystemLauncherPackage(this, fgPkg)
+                        && isStockHomeWindow(fgPkg, e.getClassName())) {
+                    sendStockHomeBack(fgPkg);
+                    return;
                 }
             }
 
@@ -1181,15 +1217,10 @@ public class PowerService extends AccessibilityService {
             if (SystemClock.elapsedRealtime() < 180_000L
                     && (SystemClock.elapsedRealtime() - serviceConnectedElapsedMs) < 60_000L
                     && BootReceiver.isLaunchOnBootEnabled(this)) {
-                if (Perms.isAnySystemLauncherPackage(this, fgPkg)) {
-                    CharSequence cls = e.getClassName();
-                    if ("com.google.android.apps.tv.launcherx".equals(fgPkg)
-                            && (cls == null || !cls.toString().contains("HomeActivity"))) {
-                        // Allow Google TV settings/dialogs
-                    } else {
-                        BootReceiver.launchHomeImmediately(this);
-                        return;
-                    }
+                if (Perms.isAnySystemLauncherPackage(this, fgPkg)
+                        && isStockHomeWindow(fgPkg, e.getClassName())) {
+                    sendStockHomeBack(fgPkg);
+                    return;
                 }
             }
         }
