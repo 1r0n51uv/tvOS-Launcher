@@ -1891,7 +1891,7 @@ public final class HomeDashboard {
 
         LinearLayout tiles = new LinearLayout(host);
         tiles.setOrientation(LinearLayout.HORIZONTAL);
-        final int n = Sources.DEVICES.length;
+        final int n = Sources.count(host);
         final ImageView[] pics = new ImageView[n];
         final View[] dots = new View[n];
         for (int i = 0; i < n; i++) {
@@ -1905,7 +1905,7 @@ public final class HomeDashboard {
             dots[i] = createSourceDot(host, 5);
             name.addView(dots[i]);
             TextView label = new TextView(host);
-            label.setText(Sources.DEVICES[i][0]);
+            label.setText(Sources.label(host, i));
             label.setTextColor(Color.WHITE);
             label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f);
             label.setTypeface(Ui.font(host, "semibold"));
@@ -1922,6 +1922,14 @@ public final class HomeDashboard {
             LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
             if (i > 0) tlp.leftMargin = dp(host, 8);
             tiles.addView(tile, tlp);
+        }
+        if (n == 0) {
+            TextView empty = new TextView(host);
+            empty.setText(I18n.s(host, "No sources yet: press OK to add one", "Henüz kaynak yok: eklemek için OK'a basın"));
+            empty.setTextColor(0x99FFFFFF);
+            empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f);
+            empty.setGravity(Gravity.CENTER);
+            tiles.addView(empty, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
         LinearLayout.LayoutParams tilesLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
         tilesLp.topMargin = dp(host, 5);
@@ -1950,13 +1958,20 @@ public final class HomeDashboard {
         card.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                showSourcesDialog(host);
+                if (Sources.count(host) == 0) openSourcesSettings(host);
+                else showSourcesDialog(host);
             }
         });
         return card;
     }
 
-    /** The three devices in big tiles: OK switches the TV to that HDMI port. */
+    /** Opens Settings on the Sources editor; Home reloads the card when it comes back. */
+    static void openSourcesSettings(MainActivity host) {
+        host.returningFromSettings = true;
+        host.startActivity(new android.content.Intent(host, SettingsActivity.class).putExtra("submenu", "sources_mgr"));
+    }
+
+    /** The configured devices in big tiles: OK switches the TV to that input. */
     private static void showSourcesDialog(final MainActivity host) {
         final Dialog d = createNativeGlassDialog(host);
         LinearLayout panel = createModalContainer(host, dp(host, 720));
@@ -1981,8 +1996,9 @@ public final class HomeDashboard {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setClipChildren(false);
         row.setClipToPadding(false);
-        row.setPadding(0, dp(host, 8), 0, dp(host, 8));
-        final int n = Sources.DEVICES.length;
+        // Side room for the focused tile, which grows by 4%: without it the first and last tiles are cut.
+        row.setPadding(dp(host, 14), dp(host, 10), dp(host, 14), dp(host, 10));
+        final int n = Sources.count(host);
         final ImageView[] pics = new ImageView[n];
         final View[] dots = new View[n];
         final TextView[] states = new TextView[n];
@@ -2010,7 +2026,7 @@ public final class HomeDashboard {
             dots[i] = createSourceDot(host, 8);
             name.addView(dots[i]);
             final TextView label = new TextView(host);
-            label.setText(Sources.DEVICES[i][0]);
+            label.setText(Sources.label(host, i));
             label.setTextColor(Color.WHITE);
             label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
             label.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
@@ -2052,7 +2068,7 @@ public final class HomeDashboard {
                         d.dismiss();
                     } else {
                         host.toast(I18n.s(host, "%s isn't available on this TV", "%s bu TV'de yok",
-                                Sources.portLabel(device)));
+                                Sources.portLabel(host, device)));
                     }
                 }
             });
@@ -2063,8 +2079,33 @@ public final class HomeDashboard {
         }
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rlp.topMargin = dp(host, 12);
+        rlp.topMargin = dp(host, 4);
         panel.addView(row, rlp);
+
+        final TextView edit = new TextView(host);
+        edit.setText(I18n.s(host, "Edit sources", "Kaynakları düzenle"));
+        edit.setTextColor(Color.WHITE);
+        edit.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        edit.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        edit.setFocusable(true);
+        edit.setClickable(true);
+        edit.setPadding(dp(host, 16), dp(host, 7), dp(host, 16), dp(host, 7));
+        final GradientDrawable ebg = new GradientDrawable();
+        ebg.setCornerRadius(dp(host, 18));
+        ebg.setColor(0x1AFFFFFF);
+        edit.setBackground(ebg);
+        edit.setOnFocusChangeListener((v, hasFocus) -> {
+            ebg.setColor(hasFocus ? 0xFFFFFFFF : 0x1AFFFFFF);
+            edit.setTextColor(hasFocus ? Color.BLACK : Color.WHITE);
+        });
+        edit.setOnClickListener(v -> {
+            d.dismiss();
+            openSourcesSettings(host);
+        });
+        LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        elp.topMargin = dp(host, 8);
+        panel.addView(edit, elp);
 
         final Runnable bind = new Runnable() {
             @Override
@@ -2072,7 +2113,7 @@ public final class HomeDashboard {
                 for (int i = 0; i < n; i++) {
                     boolean on = Sources.isOn(host, i);
                     bindSourcePicture(pics[i], dots[i], on);
-                    states[i].setText(Sources.portLabel(i) + "  \u00b7  "
+                    states[i].setText(Sources.portLabel(host, i) + "  \u00b7  "
                             + I18n.t(host, on ? "source_on" : "source_off"));
                 }
             }

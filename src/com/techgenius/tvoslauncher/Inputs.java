@@ -228,6 +228,42 @@ final class Inputs {
         return "input";
     }
 
+    private static Boolean fireOs;
+
+    static boolean isFireOs(Context c) {
+        if (fireOs == null) {
+            boolean f;
+            try {
+                c.getPackageManager().getPackageInfo("com.amazon.tv.inputpreference.service", 0);
+                f = true;
+            } catch (Exception e) {
+                f = false;
+            }
+            fireOs = f;
+        }
+        return fireOs;
+    }
+
+    /**
+     * When several apps can show the input (Fire TV: Amazon's Live TV and the Vewd HbbTV player),
+     * Android asks which one every time. The TV's own live TV app is the right one, so pick it.
+     */
+    private static void preferTvApp(Context c, Intent i) {
+        try {
+            List<android.content.pm.ResolveInfo> apps = c.getPackageManager().queryIntentActivities(i, 0);
+            if (apps.size() < 2) return;
+            for (android.content.pm.ResolveInfo r : apps) {
+                String pkg = r.activityInfo.packageName;
+                if (pkg.toLowerCase(java.util.Locale.ROOT).contains("livetv")) {
+                    i.setClassName(pkg, r.activityInfo.name);
+                    return;
+                }
+            }
+        } catch (Exception ignored) {
+            // leave the choice to Android
+        }
+    }
+
     /** Switches the TV to the input. Returns false when no app can show it. */
     static boolean open(Context c, Input in) {
         if (in.usb) {
@@ -241,10 +277,17 @@ final class Inputs {
             }
             return false;
         }
+        // Fire OS: only Amazon-signed apps may open its HDMI player (tvinput://tunenow needs
+        // com.amazon.tv.permission.TUNE_INPUT), and Amazon's Live TV app opens its settings instead
+        // of an HDMI input. There the launcher shows the input itself, full screen.
+        if (in.passthrough && in.id != null && isFireOs(c)) {
+            return SourcePlayerActivity.start(c, in.id, in.label);
+        }
         Uri uri = in.passthrough ? TvContract.buildChannelUriForPassthroughInput(in.id) : TvContract.buildChannelsUriForInput(in.id);
         Intent i = new Intent(Intent.ACTION_VIEW)
                 .setDataAndType(uri, in.passthrough ? TvContract.Channels.CONTENT_ITEM_TYPE : TvContract.Channels.CONTENT_TYPE)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        preferTvApp(c, i);
         try {
             c.startActivity(i);
             return true;

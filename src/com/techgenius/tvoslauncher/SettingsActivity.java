@@ -2599,6 +2599,8 @@ public class SettingsActivity extends Activity {
             subMenuNewsCountry();
         } else if ("cp_inputs_mgr".equals(subId)) {
             subMenuControlPanelInputs();
+        } else if ("sources_mgr".equals(subId)) {
+            subMenuSources();
         } else if (subId.startsWith("custom_wall:")) {
             subMenuCustomWallpaper(subId.substring("custom_wall:".length()));
         } else if ("ambient_themes".equals(subId)) {
@@ -2661,6 +2663,157 @@ public class SettingsActivity extends Activity {
         } else if ("cyt_restore".equals(subId)) {
             subMenuCytRestore();
         }
+    }
+
+    // ================================================================ Sources (Home widget)
+
+    private String sourcesSummary() {
+        List<Sources.Source> list = Sources.list(this);
+        if (list.isEmpty()) return tr("None", "Yok");
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < list.size(); i++) {
+            if (i > 0) b.append("  ·  ");
+            b.append(list.get(i).label).append(" (").append(Sources.portLabel(this, i)).append(")");
+        }
+        return b.toString();
+    }
+
+    private void saveSources(List<Sources.Source> list) {
+        Sources.save(this, list);
+        Sources.clearPictures();
+        rebuildMainRows();
+    }
+
+    private void subMenuSources() {
+        mainHeadView.setText(I18n.t(this, "dash_sources"));
+        backSubMenuRow();
+        infoNote(tr("The devices on the Sources card of Home. OK on a card switches the TV to its input.",
+                "Ana ekrandaki Kaynaklar kartındaki cihazlar. Bir kartta OK, TV'yi o girişe geçirir."));
+        final List<Sources.Source> list = new ArrayList<>(Sources.list(this));
+        for (int i = 0; i < list.size(); i++) {
+            final int idx = i;
+            final Sources.Source src = list.get(i);
+            section(tr("SOURCE %d", "KAYNAK %d", i + 1) + "  ·  " + src.label.toUpperCase(I18n.locale(this)));
+            twoLineRow(tr("Name", "Ad"), () -> src.label, () -> promptSourceName(list, idx));
+            twoLineRow(tr("Input", "Giriş"), () -> Sources.portLabel(this, idx), () -> pickSourceInput(list, idx));
+            twoLineRow(tr("Picture", "Resim"), () -> Sources.pictureName(this, src.picture), () -> pickSourcePicture(list, idx));
+            if (idx > 0) {
+                row(tr("Move left", "Sola taşı"), () -> "\u2190", () -> {
+                    java.util.Collections.swap(list, idx, idx - 1);
+                    saveSources(list);
+                });
+            }
+            if (idx < list.size() - 1) {
+                row(tr("Move right", "Sağa taşı"), () -> "\u2192", () -> {
+                    java.util.Collections.swap(list, idx, idx + 1);
+                    saveSources(list);
+                });
+            }
+            row(tr("Remove", "Kaldır"), () -> "", () -> dialog(tr("Remove %s?", "%s kaldırılsın mı?", src.label))
+                    .setPositiveButton(tr("Remove", "Kaldır"), (d, w) -> {
+                        list.remove(idx);
+                        saveSources(list);
+                    })
+                    .setNegativeButton(tr("Cancel", "İptal"), null)
+                    .show());
+        }
+        section(tr("SOURCES", "KAYNAKLAR"));
+        if (list.size() < Sources.MAX) {
+            row(tr("Add source", "Kaynak ekle"), () -> "\uff0b", () -> {
+                List<Inputs.Input> ins = Sources.choosableInputs(this);
+                String input = ins.isEmpty() ? "" : ins.get(Math.min(list.size(), ins.size() - 1)).id;
+                list.add(new Sources.Source(tr("New source", "Yeni kaynak"), input, ""));
+                saveSources(list);
+                promptSourceName(list, list.size() - 1);
+            });
+        } else {
+            infoNote(tr("Up to %d sources.", "En fazla %d kaynak.", Sources.MAX));
+        }
+        row(tr("Restore the default sources", "Varsayılan kaynakları geri yükle"), () -> "", () -> {
+            Sources.reset(this);
+            Sources.clearPictures();
+            rebuildMainRows();
+        });
+        java.io.File dir = Sources.userPictureDir(this);
+        infoNote(tr("Your own pictures: copy JPG, PNG or WebP files (about 16:9) to %s on the TV, then choose them under Picture.",
+                "Kendi resimleriniz: JPG, PNG veya WebP dosyalarını (yaklaşık 16:9) TV'de %s klasörüne kopyalayın, sonra Resim altından seçin.",
+                dir == null ? "Android/data/" + getPackageName() + "/files/sources" : dir.getAbsolutePath()));
+    }
+
+    private void promptSourceName(final List<Sources.Source> list, final int idx) {
+        final Sources.Source src = list.get(idx);
+        android.widget.EditText et = new android.widget.EditText(this);
+        et.setSingleLine(true);
+        et.setText(src.label);
+        et.setSelection(et.getText().length());
+        int pad = u(14);
+        FrameLayout box = new FrameLayout(this);
+        box.setPaddingRelative(pad, pad / 2, pad, 0);
+        box.addView(et);
+        AlertDialog dlg = dialog(tr("Source name", "Kaynak adı"))
+                .setView(box)
+                .setPositiveButton(tr("Save", "Kaydet"), (d, w) -> {
+                    String name = et.getText().toString().trim();
+                    if (!name.isEmpty()) {
+                        src.label = name;
+                        saveSources(list);
+                    }
+                })
+                .setNegativeButton(tr("Cancel", "İptal"), null)
+                .show();
+        Ui.setupDialogEditText(et, dlg);
+        et.requestFocus();
+    }
+
+    private void pickSourceInput(final List<Sources.Source> list, final int idx) {
+        final List<Inputs.Input> ins = Sources.choosableInputs(this);
+        if (ins.isEmpty()) {
+            Toast.makeText(this, tr("This TV has no inputs", "Bu TV'de giriş yok"), Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String current = Sources.inputId(this, idx);
+        String[] opts = new String[ins.size()];
+        for (int i = 0; i < ins.size(); i++) {
+            Inputs.Input in = ins.get(i);
+            String name = in.origLabel != null && !in.origLabel.isEmpty() ? in.origLabel : in.label;
+            if (in.label != null && !in.label.equals(name)) name += " (" + in.label + ")";
+            opts[i] = (in.id.equals(current) ? "\u2713 " : "   ") + name
+                    + (in.disconnected ? "" : "  \u00b7  " + tr("connected", "bağlı"));
+        }
+        dialog(tr("Input of %s", "%s girişi", list.get(idx).label))
+                .setItems(opts, (d, which) -> {
+                    list.get(idx).input = ins.get(which).id;
+                    saveSources(list);
+                })
+                .setNegativeButton(tr("Cancel", "İptal"), null)
+                .show();
+    }
+
+    private void pickSourcePicture(final List<Sources.Source> list, final int idx) {
+        final List<String> values = new ArrayList<>();
+        final List<String> names = new ArrayList<>();
+        values.add("");
+        names.add(tr("Name only", "Yalnızca ad"));
+        for (String[] b : Sources.BUILT_IN) {
+            values.add("asset:" + b[1]);
+            names.add(b[0]);
+        }
+        for (String f : Sources.userPictures(this)) {
+            values.add("file:" + f);
+            names.add(f);
+        }
+        String current = list.get(idx).picture;
+        String[] opts = new String[names.size()];
+        for (int i = 0; i < opts.length; i++) {
+            opts[i] = (values.get(i).equals(current) ? "\u2713 " : "   ") + names.get(i);
+        }
+        dialog(tr("Picture of %s", "%s resmi", list.get(idx).label))
+                .setItems(opts, (d, which) -> {
+                    list.get(idx).picture = values.get(which);
+                    saveSources(list);
+                })
+                .setNegativeButton(tr("Cancel", "İptal"), null)
+                .show();
     }
 
     private void subMenuControlPanelInputs() {
@@ -2780,6 +2933,9 @@ public class SettingsActivity extends Activity {
         }
 
         section(tr("WIDGET SETTINGS", "WIDGET AYARLARI"));
+        twoLineRow(I18n.t(this, "dash_sources") + "…",
+                () -> sourcesSummary(),
+                () -> openSubMenu("sources_mgr"));
         row("🌍  " + I18n.t(this, "releases_country_setting") + "…",
                 () -> HomeDashboard.getReleasesCountriesSummary(this),
                 () -> openSubMenu("releases_countries"));
