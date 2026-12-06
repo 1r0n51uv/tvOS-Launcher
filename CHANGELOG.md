@@ -2,13 +2,25 @@
 
 Novità del fork italiano, la più recente in alto. Il workflow Release pubblica come note della release la sezione `## [VERSIONE]` della versione; l'app la mostra in Impostazioni → Aggiornamenti → Mostra le novità. Le note di upstream sono nelle sue [release](https://github.com/techgenius1/tvOS-Launcher/releases).
 
-## [2.2.7]
+## [2.3.0]
+
+Da upstream (2.3.0):
+
+- Quattro widget nuovi nella Home: **Pulizia memoria** (anello con la RAM usata, un tocco libera memoria), **Al cinema** (film in sala con voto IMDb e trailer), **Note** e **Calendario** (anche iCal).
+- **ADB Wi‑Fi** con abbinamento per Android 11 e successivi, anche dove la porta 5555 è chiusa.
+- **Ricerca** sopra qualsiasi app (dal Button Mapper o dal Pannello di controllo) e ricerca a schede (Tutto, Film e serie, nelle app).
+- Dock su più righe con spostamento verticale delle app, ingressi TV senza le app di streaming finte, e il widget su cui eri torna selezionato.
+- Aggiornamento automatico via ADB più affidabile, con installazione manuale di riserva.
+- APK più piccolo e Home più leggera a riposo (niente ridisegni inutili, meno CPU nel servizio dei tasti).
+
+Del fork:
 
 - Fire TV: con la correzione del tasto Home attiva si aprono di nuovo le Impostazioni di Fire OS. Stanno nello stesso pacchetto della Home Amazon (`com.amazon.tv.launcher`), quindi la correzione ora rimanda a tvOS Launcher solo la Home vera e propria, come già faceva su Google TV.
 - Fire TV: premendo Home, tvOS Launcher compare prima (circa mezzo secondo invece di un secondo e mezzo). L'attesa resta solo quando si stanno aprendo le Impostazioni.
 - Sorgenti configurabili dalla TV: «Modifica sorgenti» nel popup (o Impostazioni Home → widget → Sorgenti) per scegliere nome, ingresso (HDMI, AV, antenna), immagine e ordine, aggiungere o togliere sorgenti (fino a 4) e tornare a quelle predefinite. Le immagini tue si copiano in `Android/data/com.techgenius.tvoslauncher/files/sources/`.
 - Il popup Sorgenti non taglia più i bordi della tessera selezionata.
 - Fire TV: HDMI e AV si aprono in un riproduttore a tutto schermo del launcher, perché il riproduttore di Amazon accetta solo le sue app; l'antenna si apre in TV in diretta senza chiedere ogni volta con quale app.
+- Lingue: restano solo italiano e inglese (upstream ne ha 20); l'italiano dei testi di upstream ora viene da upstream.
 
 ## [2.2.6]
 
