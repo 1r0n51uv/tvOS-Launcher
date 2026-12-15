@@ -5342,6 +5342,7 @@ public class MainActivity extends Activity {
         netEthernet = eth;
         netBars = bars;
         netIcon.setImageBitmap(netGlyph(state, eth, bars, dp(20)));
+        if (sceneHome != null) sceneHome.refreshNetBtn();
         netIcon.setContentDescription(I18n.resourceString(this, state == 2 ? R.string.network_online
                 : state == 1 ? R.string.network_no_internet : R.string.network_offline));
         // Back online: refresh what needs the internet (including Live News & Home Dashboard widgets!).
