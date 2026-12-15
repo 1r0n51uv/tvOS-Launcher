@@ -232,7 +232,7 @@ public class MainActivity extends Activity {
     SceneHome sceneHome;
     String activeLang;
     String activeLook;
-    /** The seasonal theme Home was built with (Themes.CHRISTMAS or Themes.NONE). */
+    /** The seasonal theme Home was built with (Themes.CHRISTMAS, Themes.NEW_YEAR or Themes.NONE). */
     String activeTheme;
     Themes.Layer themeLayer;
 

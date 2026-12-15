@@ -1064,11 +1064,14 @@ public class SettingsActivity extends Activity {
         section(tr("SEASONAL THEME", "MEVSİM TEMASI"));
         String theme = Themes.choice(this);
         choiceRow(tr("Automatic", "Otomatik"),
-                tr("Christmas from 1 December to 6 January", "1 Aralık - 6 Ocak arası Noel"),
+                tr("Christmas from 1 to 30 December, New Year from 31 December to 6 January", null),
                 Themes.AUTO.equals(theme), () -> setSeasonalTheme(Themes.AUTO));
         choiceRow(tr("Christmas", "Noel"),
                 tr("Twinkling lights along the top and falling snow", "Üstte yanıp sönen ışıklar ve yağan kar"),
                 Themes.CHRISTMAS.equals(theme), () -> setSeasonalTheme(Themes.CHRISTMAS));
+        choiceRow(tr("New Year", null),
+                tr("Gold lights along the top and fireworks", null),
+                Themes.NEW_YEAR.equals(theme), () -> setSeasonalTheme(Themes.NEW_YEAR));
         choiceRow(tr("No theme", "Tema yok"), null,
                 Themes.NONE.equals(theme), () -> setSeasonalTheme(Themes.NONE));
 

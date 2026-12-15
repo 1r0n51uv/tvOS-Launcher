@@ -9,6 +9,7 @@ Del fork:
 - Calcio, widget: mostra la prossima partita di ogni squadra preferita e poi le prossime partite dei campionati attivi nelle Impostazioni. Non dipende più dal campionato scelto nel popup, e non cambia più da solo: se una richiesta fallisce restano le partite già caricate.
 - Calcio, popup: se non ci sono ancora partite le carica (prima restava vuoto).
 - Home con le scene: torna il pulsante rete (Wi-Fi/Ethernet) in alto a destra, a sinistra del meteo; OK apre le impostazioni Wi-Fi.
+- Tema Capodanno: luci dorate in alto e fuochi d'artificio al posto della neve. In automatico dal 31 dicembre al 6 gennaio (il Natale ora va dall'1 al 30 dicembre); si può scegliere da Impostazioni → Aspetto e scene → Tema stagionale.
 - Impostazioni: nuove voci «Dock» e «Widget» nella barra a sinistra, con tutto quello che prima stava in «Aspetto e scene».
 
 ## [2.5.2]
