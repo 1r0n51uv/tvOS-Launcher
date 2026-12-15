@@ -1055,7 +1055,19 @@ public class MainActivity extends Activity {
 
         // Seasonal theme over everything on Home, under the launch dim.
         themeLayer = Themes.buildLayer(this);
-        if (themeLayer != null) root.addView(themeLayer, match());
+        if (themeLayer != null) {
+            // Christmas snow settles on the widgets and the app tiles of whichever look is on.
+            themeLayer.setTargets(out -> {
+                if (Scenes.isScenesLook(this) && sceneHome != null) {
+                    out.addAll(sceneHome.dockTiles);
+                    out.addAll(sceneHome.dashboardCards);
+                } else {
+                    out.addAll(tiles);
+                    out.addAll(classicDashboardCards);
+                }
+            });
+            root.addView(themeLayer, match());
+        }
 
         launchDimView = new View(this) {
             @Override public boolean hasOverlappingRendering() { return false; }
