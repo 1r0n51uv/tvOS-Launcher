@@ -1756,6 +1756,151 @@ public final class CustomMedia {
         return prefs(c).getLong("reddit_wall_ts_" + scope, 0L);
     }
 
+    // ------------------------------------------------------------- Fork: animated Reddit wallpapers
+
+    /** Animated wallpapers from Reddit: 0 off, 1 light (up to 720p, 15 s), 2 full (up to 1080p, 30 s). */
+    static int getRedditAnimatedLevel(Context c) {
+        return prefs(c).getInt("reddit_animated", 1);
+    }
+
+    static void setRedditAnimatedLevel(Context c, int level) {
+        prefs(c).edit().putInt("reddit_animated", level).apply();
+    }
+
+    private static File redditVideoCacheFile(Context c, String scope) {
+        File dir = new File(c.getFilesDir(), "reddit_wallpapers");
+        if (!dir.exists()) dir.mkdirs();
+        return new File(dir, "reddit_wall_" + scope + ".mp4");
+    }
+
+    /** The loop video belonging to the current Reddit wallpaper of this scope, or null (off, none, stale). */
+    static File getRedditVideoFile(Context c, String scope) {
+        if (c == null || scope == null || getRedditAnimatedLevel(c) <= 0) return null;
+        File f = redditVideoCacheFile(c, scope);
+        if (!f.exists() || f.length() < 4096) return null;
+        long ts = prefs(c).getLong("reddit_wall_ts_" + scope, 0L);
+        long vts = prefs(c).getLong("reddit_video_ts_" + scope, -1L);
+        return ts != 0L && ts == vts ? f : null;
+    }
+
+    private static final ThreadLocal<List<String>> VIDEO_SINK = new ThreadLocal<>();
+
+    /** Video candidates of a Reddit post: [mp4 url, height, durationSeconds] (zeros when unknown). */
+    private static void collectRedditVideo(org.json.JSONObject post, List<String> sink) {
+        if (post == null || sink == null || post.optBoolean("over_18", false) || post.optBoolean("nsfw", false)) return;
+        try {
+            org.json.JSONObject media = post.optJSONObject("secure_media");
+            if (media == null) media = post.optJSONObject("media");
+            org.json.JSONObject rv = media != null ? media.optJSONObject("reddit_video") : null;
+            if (rv == null) {
+                org.json.JSONObject pv = post.optJSONObject("preview");
+                rv = pv != null ? pv.optJSONObject("reddit_video_preview") : null;
+            }
+            if (rv != null) {
+                String u = rv.optString("fallback_url", "");
+                int w = rv.optInt("width", 0), h = rv.optInt("height", 0);
+                if (!u.isEmpty() && w >= h) {
+                    sink.add(u.replace("&amp;", "&") + "\n" + h + "\n" + rv.optInt("duration", 0));
+                    return;
+                }
+            }
+            org.json.JSONObject pv = post.optJSONObject("preview");
+            org.json.JSONArray imgs = pv != null ? pv.optJSONArray("images") : null;
+            org.json.JSONObject first = imgs != null && imgs.length() > 0 ? imgs.optJSONObject(0) : null;
+            org.json.JSONObject variants = first != null ? first.optJSONObject("variants") : null;
+            org.json.JSONObject mp4 = variants != null ? variants.optJSONObject("mp4") : null;
+            org.json.JSONObject src = mp4 != null ? mp4.optJSONObject("source") : null;
+            if (src != null) {
+                String u = src.optString("url", "");
+                int w = src.optInt("width", 0), h = src.optInt("height", 0);
+                if (!u.isEmpty() && w >= h) sink.add(u.replace("&amp;", "&") + "\n" + h + "\n0");
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Downloads one candidate; on success writes the mp4 and returns its first frame, else null. */
+    private static Bitmap fetchRedditVideo(Context c, String scope, String cand, int level) {
+        String[] parts = cand.split("\n");
+        String url = parts[0];
+        int h = parts.length > 1 ? parseIntSafe(parts[1]) : 0;
+        int dur = parts.length > 2 ? parseIntSafe(parts[2]) : 0;
+        int maxH = level >= 2 ? 1080 : 720, maxSec = level >= 2 ? 30 : 15;
+        long maxBytes = level >= 2 ? 22L * 1024 * 1024 : 9L * 1024 * 1024;
+        if (dur > maxSec) return null;
+        // Reddit serves the same clip at several heights: ask for one the TV can play comfortably.
+        if (h > maxH && url.contains("DASH_")) {
+            url = url.replaceFirst("DASH_\\d+", "DASH_" + maxH);
+        }
+        File tmp = new File(redditVideoCacheFile(c, scope).getPath() + ".part");
+        java.net.HttpURLConnection conn = null;
+        try {
+            conn = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            conn.setInstanceFollowRedirects(true);
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(15000);
+            conn.setRequestProperty("User-Agent",
+                    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36");
+            if (conn.getResponseCode() != 200) return null;
+            long total = 0;
+            try (InputStream in = conn.getInputStream(); FileOutputStream out = new FileOutputStream(tmp)) {
+                byte[] buf = new byte[32 * 1024];
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    total += n;
+                    if (total > maxBytes) {
+                        tmp.delete();
+                        return null;
+                    }
+                    out.write(buf, 0, n);
+                }
+            }
+            if (total < 20_000) {
+                tmp.delete();
+                return null;
+            }
+            android.media.MediaMetadataRetriever mr = new android.media.MediaMetadataRetriever();
+            Bitmap frame;
+            try {
+                mr.setDataSource(tmp.getPath());
+                int vw = parseIntSafe(mr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH));
+                int vh = parseIntSafe(mr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT));
+                int ms = parseIntSafe(mr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION));
+                if (vw < vh || vh > maxH + 8 || ms <= 0 || ms > maxSec * 1000 + 1500) {
+                    tmp.delete();
+                    return null;
+                }
+                frame = mr.getFrameAtTime(Math.min(ms, 1500) * 1000L);
+            } finally {
+                try { mr.release(); } catch (Throwable ignored) {}
+            }
+            if (frame == null) {
+                tmp.delete();
+                return null;
+            }
+            File dest = redditVideoCacheFile(c, scope);
+            if (dest.exists()) dest.delete();
+            if (!tmp.renameTo(dest)) {
+                tmp.delete();
+                return null;
+            }
+            return frame;
+        } catch (Throwable t) {
+            tmp.delete();
+            return null;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    private static int parseIntSafe(String s) {
+        try {
+            return s == null ? 0 : Integer.parseInt(s.trim());
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
     private static File redditCacheFile(Context c, String scope) {
         File dir = new File(c.getFilesDir(), "reddit_wallpapers");
         if (!dir.exists()) dir.mkdirs();
@@ -1769,6 +1914,7 @@ public final class CustomMedia {
     }
 
     private static final java.util.Map<String, List<Runnable>> redditCallbacksMap = new java.util.HashMap<>();
+    private static final java.util.Map<String, List<String>> redditVideoDeckMap = new java.util.HashMap<>();
 
     public static Bitmap getRedditWallpaperBitmap(Context c, String scope, int reqW, int reqH) {
         if (c == null || scope == null) return null;
@@ -1831,8 +1977,22 @@ public final class CustomMedia {
                     deck = redditUrlDeckMap.get(scope);
                     idx = redditDeckIdxMap.containsKey(scope) ? redditDeckIdxMap.get(scope) : 0;
                 }
+                final int animLevel = getRedditAnimatedLevel(appCtx);
+                List<String> videoDeck = null;
                 if (deck == null || deck.isEmpty() || idx >= deck.size()) {
-                    deck = fetchRedditImageUrls(appCtx, scope);
+                    List<String> sink = new ArrayList<>();
+                    VIDEO_SINK.set(animLevel > 0 ? sink : null);
+                    try {
+                        deck = fetchRedditImageUrls(appCtx, scope);
+                    } finally {
+                        VIDEO_SINK.remove();
+                    }
+                    if (animLevel > 0) {
+                        Collections.shuffle(sink);
+                        synchronized (redditUrlDeckMap) {
+                            redditVideoDeckMap.put(scope, sink);
+                        }
+                    }
                     Collections.shuffle(deck);
                     idx = 0;
                     synchronized (redditUrlDeckMap) {
@@ -1844,7 +2004,37 @@ public final class CustomMedia {
                 Bitmap downloaded = null;
                 String winningUrl = null;
                 int attempts = 0;
-                while (deck != null && idx < deck.size() && attempts < 10) {
+                boolean gotVideo = false;
+                if (animLevel > 0) {
+                    List<String> vids;
+                    synchronized (redditUrlDeckMap) {
+                        vids = redditVideoDeckMap.get(scope);
+                    }
+                    // Most of the time an animated one when there is one; every so often a still, for variety.
+                    int tries = 0;
+                    while (vids != null && !vids.isEmpty() && tries < 3 && downloaded == null) {
+                        String cand;
+                        synchronized (redditUrlDeckMap) {
+                            cand = vids.isEmpty() ? null : vids.remove(0);
+                        }
+                        if (cand == null) break;
+                        tries++;
+                        Bitmap frame = fetchRedditVideo(appCtx, scope, cand, animLevel);
+                        if (frame != null && frame.getWidth() >= frame.getHeight()) {
+                            downloaded = frame;
+                            gotVideo = true;
+                            winningUrl = cand.split("\\n")[0];
+                            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                            frame.compress(Bitmap.CompressFormat.JPEG, 92, bo);
+                            rawBytes = bo.toByteArray();
+                        }
+                    }
+                }
+                if (!gotVideo) {
+                    File stale = redditVideoCacheFile(appCtx, scope);
+                    if (stale.exists()) stale.delete();
+                }
+                while (!gotVideo && deck != null && idx < deck.size() && attempts < 10) {
                     String imgUrl = deck.get(idx);
                     idx++;
                     attempts++;
@@ -1906,7 +2096,8 @@ public final class CustomMedia {
                         if (cropped != downloaded) downloaded.recycle();
                     }
                     long ts = System.currentTimeMillis();
-                    prefs(appCtx).edit().putLong("reddit_wall_ts_" + scope, ts).apply();
+                    prefs(appCtx).edit().putLong("reddit_wall_ts_" + scope, ts)
+                            .putLong("reddit_video_ts_" + scope, gotVideo ? ts : -1L).apply();
                     synchronized (redditBmpMap) {
                         redditBmpMap.put(scope, activeBmp);
                         redditLastFetchMap.put(scope, ts);
@@ -2029,17 +2220,20 @@ public final class CustomMedia {
                     org.json.JSONArray childrenArr = dataObj != null ? dataObj.optJSONArray("children") : null;
                     if (dataArr != null) {
                         for (int i = 0; i < dataArr.length(); i++) {
+                            collectRedditVideo(dataArr.optJSONObject(i), VIDEO_SINK.get());
                             String u = extractRedditPostImageUrl(c, dataArr.optJSONObject(i));
                             if (u != null) dedup.add(u);
                         }
                     } else if (memesArr != null) {
                         for (int i = 0; i < memesArr.length(); i++) {
+                            collectRedditVideo(memesArr.optJSONObject(i), VIDEO_SINK.get());
                             String u = extractRedditPostImageUrl(c, memesArr.optJSONObject(i));
                             if (u != null) dedup.add(u);
                         }
                     } else if (childrenArr != null) {
                         for (int i = 0; i < childrenArr.length(); i++) {
                             org.json.JSONObject wrap = childrenArr.optJSONObject(i);
+                            collectRedditVideo(wrap != null ? wrap.optJSONObject("data") : null, VIDEO_SINK.get());
                             String u = extractRedditPostImageUrl(c, wrap != null ? wrap.optJSONObject("data") : null);
                             if (u != null) dedup.add(u);
                         }

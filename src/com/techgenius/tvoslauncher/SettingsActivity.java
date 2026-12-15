@@ -1128,6 +1128,14 @@ public class SettingsActivity extends Activity {
                     gp.edit().putBoolean(PREF_GLASS_SETTINGS, !gp.getBoolean(PREF_GLASS_SETTINGS, false)).apply();
                     rebuildMainRows();
                 });
+        final String[] animLabels = { tr("Off", null), tr("Light (720p)", null), tr("Full (1080p)", null) };
+        twoLineRow(tr("Animated Reddit wallpapers", null),
+                () -> animLabels[Math.max(0, Math.min(2, CustomMedia.getRedditAnimatedLevel(this)))] + " · "
+                        + tr("Plays the short videos of the subreddits behind the clock", null),
+                () -> {
+                    CustomMedia.setRedditAnimatedLevel(this, (CustomMedia.getRedditAnimatedLevel(this) + 1) % 3);
+                    refreshAll();
+                });
         final String[] blurLabels = { tr("Light", null), tr("Normal", null), tr("Strong", null), tr("Maximum", null) };
         row(tr("Blur", null),
                 () -> blurLabels[Math.max(0, Math.min(3, gp.getInt(MainActivity.LiquidGlass.PREF_BLUR, 1)))],

@@ -235,6 +235,26 @@ public class MainActivity extends Activity {
     /** The seasonal theme Home was built with (Themes.CHRISTMAS, Themes.NEW_YEAR or Themes.NONE). */
     String activeTheme;
     String activeGlassSig;
+    WallpaperVideo wallpaperVideo;
+
+    /** Plays the loop video of the current Reddit wallpaper when it has one (and the setting allows it). */
+    void syncWallpaperVideo() {
+        if (wallpaperVideo == null) return;
+        java.io.File f = null;
+        boolean scenes = Scenes.isScenesLook(this);
+        if (scenes) {
+            if (sceneHome != null && sceneHome.sceneView.currentIsReddit()) {
+                f = CustomMedia.getRedditVideoFile(this, CustomMedia.SCOPE_SCENE);
+            }
+        } else if (CustomMedia.isCustomWallpaperEnabled(this, CustomMedia.SCOPE_CLASSIC)
+                && (CustomMedia.getCustomWallpaperSubMode(this, CustomMedia.SCOPE_CLASSIC) == CustomMedia.CUSTOM_MODE_REDDIT
+                || Scenes.REDDIT_WALLPAPER_ID.equals(wallStyle))) {
+            f = CustomMedia.getRedditVideoFile(this, CustomMedia.SCOPE_CLASSIC);
+        }
+        wallpaperVideo.setSource(f);
+        if (resumed) wallpaperVideo.resume();
+        if (sceneHome != null) sceneHome.sceneView.setVideoMode(scenes && f != null);
+    }
     Themes.Layer themeLayer;
 
     final Runnable shelfUpdate = () -> {
@@ -493,6 +513,7 @@ public class MainActivity extends Activity {
         activeInstance = this;
         if (themeLayer != null) themeLayer.setRunning(true);
         ThemeMusic.start(this);
+        syncWallpaperVideo();
         clearLaunchDim();
         boolean resumedFromBackground = wasStopped;
         wasStopped = false;
@@ -656,6 +677,7 @@ public class MainActivity extends Activity {
         resumed = false;
         if (themeLayer != null) themeLayer.setRunning(false);
         ThemeMusic.pause();
+        if (wallpaperVideo != null) wallpaperVideo.pause();
         if (ambientShowcase && (android.os.SystemClock.uptimeMillis() - ambientEnterTime > 1000L)) {
             exitAmbientShowcase();
         }
@@ -748,7 +770,12 @@ public class MainActivity extends Activity {
         }
         root.addView(wallView, match());
 
+        // Fork: animated Reddit wallpaper, a muted loop under the clock and the dock.
+        wallpaperVideo = new WallpaperVideo(this);
+        root.addView(wallpaperVideo, match());
+
         sceneHome = new SceneHome(this);
+        sceneHome.sceneView.videoSync = this::syncWallpaperVideo;
         root.addView(sceneHome.sceneView, match());
 
         heroBack = heroLayer();
@@ -1478,6 +1505,7 @@ public class MainActivity extends Activity {
         if (!Scenes.isScenesLook(this) && (!heroShown || heroBlur == null)) glassBg = wallBlur;
         if (oldBlur != null && oldBlur != wallBlur && !oldBlur.isRecycled()) oldBlur.recycle();
         invalidateGlass();
+        syncWallpaperVideo();
     }
 
     void invalidateGlass() {
