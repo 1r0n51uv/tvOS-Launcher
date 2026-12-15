@@ -58,6 +58,7 @@ final class SceneHome {
     LinearLayout whoBar;
     LinearLayout weatherBtn;
     ImageView weatherIcon;
+    ImageView netBtn;
     LinearLayout searchBtn;
     ImageView searchIcon;
     LinearLayout moonBtn;
@@ -318,6 +319,38 @@ final class SceneHome {
         topRightRow.addView(whoBar, wlp);
         refreshWhoBar();
 
+        // Fork: network button, left of Weather (same one the classic Home has); OK opens the Wi-Fi settings.
+        int netSize = dp(42);
+        netBtn = new ImageView(host);
+        netBtn.setScaleType(ImageView.ScaleType.CENTER);
+        MainActivity.LiquidGlass netGlass = new MainActivity.LiquidGlass(
+                netSize / 2f, 0x6614161C, host.glassSource, host.screenW, host.screenH, host.unit);
+        netGlass.lens = dp(5);
+        netGlass.rimStrength = 0.45f;
+        netBtn.setBackground(netGlass);
+        netBtn.setFocusable(true);
+        netBtn.setClickable(true);
+        GradientDrawable netFocusRing = new GradientDrawable();
+        netFocusRing.setCornerRadius(netSize / 2f);
+        netFocusRing.setColor(Color.TRANSPARENT);
+        netFocusRing.setStroke(dp(2), Color.WHITE);
+        netBtn.setOnFocusChangeListener((v, has) -> {
+            v.setForeground(has ? netFocusRing : null);
+            v.animate().scaleX(has ? 1.08f : 1f).scaleY(has ? 1.08f : 1f)
+                    .setDuration(180).setInterpolator(MainActivity.LIFT).start();
+            if (has) {
+                hideShelf();
+                showDashboard();
+            } else {
+                overlay.post(this::syncDashboardIfFocusChanged);
+            }
+        });
+        netBtn.setOnClickListener(v -> ControlPanelOverlay.openWifiSettings(host));
+        LinearLayout.LayoutParams netlp = new LinearLayout.LayoutParams(netSize, netSize);
+        netlp.rightMargin = dp(10);
+        topRightRow.addView(netBtn, netlp);
+        refreshNetBtn();
+
         // Top-right Weather Shortcut Button (icon only; opens 5-day forecast UI like Classic Home)
         int mSize = dp(42);
         weatherBtn = new LinearLayout(host);
@@ -499,6 +532,13 @@ final class SceneHome {
             whoBar.addView(pill, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
+    }
+
+    void refreshNetBtn() {
+        if (netBtn == null || host.netState < 0) return;
+        netBtn.setImageBitmap(host.netGlyph(host.netState, host.netEthernet, host.netBars, dp(20)));
+        netBtn.setContentDescription(I18n.resourceString(host, host.netState == 2 ? R.string.network_online
+                : host.netState == 1 ? R.string.network_no_internet : R.string.network_offline));
     }
 
     void refreshWeatherBtn() {
