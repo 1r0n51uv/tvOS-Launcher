@@ -104,6 +104,8 @@ final class I18nIt {
         it("Fire TV Home", "Home di Fire TV");
         it("Open the Amazon home; Home brings you back here", "Apre la Home Amazon; il tasto Home riporta qui");
         it("Football competitions", "Campionati di calcio");
+        it("Widgets", "Widget");
+        it("Dock", "Dock");
         it("Shown in the Football widget", "Mostrati nel widget Calcio");
         it("Shown. Press OK to hide", "Mostrato. Premi OK per nascondere");
         it("Hidden. Press OK to show", "Nascosto. Premi OK per mostrare");

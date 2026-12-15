@@ -66,6 +66,8 @@ public class SettingsActivity extends Activity {
             ADVANCED = "Advanced",
             UPDATES = "Updates",
             ABOUT = "About",
+            DOCK_SEC = "Dock",
+            WIDGETS_SEC = "Widgets",
             SHELF = "Top Shelf",
             PRESENT = "Presentation",
             INPUTS = "Inputs",
@@ -75,6 +77,8 @@ public class SettingsActivity extends Activity {
 
     private static final String[][] SIDEBAR_SECTIONS = {
         {LOOK_SCENES, "scene"},
+        {DOCK_SEC, "shelf"},
+        {WIDGETS_SEC, "controls"},
         {WEATHER, "cloud"},
         {APPS, "apps"},
         {PROFILES, "person"},
@@ -156,6 +160,10 @@ public class SettingsActivity extends Activity {
             return WEATHER;
         } else if (SHELF.equals(pg) || PRESENT.equals(pg) || WATCHING.equals(pg) || HOME.equals(pg) || PERMS.equals(pg) || "quick".equalsIgnoreCase(pg)) {
             return QUICK;
+        } else if ("dock".equalsIgnoreCase(pg)) {
+            return DOCK_SEC;
+        } else if ("widgets".equalsIgnoreCase(pg)) {
+            return WIDGETS_SEC;
         } else if ("look".equalsIgnoreCase(pg) || "scenes".equalsIgnoreCase(pg)) {
             return LOOK_SCENES;
         } else if ("bm".equalsIgnoreCase(pg) || "button_mapper".equalsIgnoreCase(pg)) {
@@ -258,6 +266,8 @@ public class SettingsActivity extends Activity {
     private String sectionTitle(String sec) {
         switch (sec) {
             case LOOK_SCENES: return I18n.resourceString(SettingsActivity.this, R.string.text_appearance_and_scenes);
+            case DOCK_SEC: return tr("Dock", null);
+            case WIDGETS_SEC: return tr("Widgets", null);
             case LOCATION:
             case WEATHER: return I18n.resourceString(SettingsActivity.this, R.string.text_weather_and_location);
             case APPS: return I18n.resourceString(SettingsActivity.this, R.string.text_apps_825c0a);
@@ -864,6 +874,12 @@ public class SettingsActivity extends Activity {
                     case LOOK_SCENES:
                         pageLookAndScenes();
                         break;
+                    case DOCK_SEC:
+                        pageDock();
+                        break;
+                    case WIDGETS_SEC:
+                        pageWidgets();
+                        break;
                     case APPS:
                         pageApps();
                         break;
@@ -991,9 +1007,33 @@ public class SettingsActivity extends Activity {
         infoNote(I18n.resourceString(SettingsActivity.this, R.string.text_used_for_the_weather_on_the_home_screen));
     }
 
+    /** Sidebar page: everything about the dock. */
+    void pageDock() {
+        section(I18n.resourceString(SettingsActivity.this, R.string.text_dock));
+        row(I18n.resourceString(SettingsActivity.this, R.string.text_dock_size),
+                () -> Scenes.dockScaleLabel(this),
+                () -> openSubMenu("dock_size"));
+        row(I18n.resourceString(SettingsActivity.this, R.string.text_dock_rows),
+                () -> Scenes.dockRowsLabel(this),
+                () -> {
+                    Scenes.cycleDockRows(this);
+                    refreshAll();
+                });
+        row(I18n.resourceString(SettingsActivity.this, R.string.text_show_app_names),
+                () -> Scenes.isDockNamesShown(this) ? I18n.resourceString(SettingsActivity.this, R.string.status_on) : I18n.resourceString(SettingsActivity.this, R.string.status_off),
+                () -> {
+                    Scenes.setDockNamesShown(this, !Scenes.isDockNamesShown(this));
+                    refreshAll();
+                });
+    }
+
+    /** Sidebar page: the Home widgets and their settings. */
+    void pageWidgets() {
+        widgetsBody();
+    }
+
     /**
      * Exact Couch-TV "Look and scenes" layout (matching docs/screens/home-settings.jpg):
-     * - DOCK: Dock resize option (-50% to +50%, default 100%)
      * - LOOK: Night scenes vs Classic
      * - SCENES: Night, Golden hour, Waterline, Fog, Rainforest dawn (with 16:9 thumbnails & green circular checkmarks)
      * - Each scene stays: 20 seconds
@@ -1031,28 +1071,6 @@ public class SettingsActivity extends Activity {
                 Themes.CHRISTMAS.equals(theme), () -> setSeasonalTheme(Themes.CHRISTMAS));
         choiceRow(tr("No theme", "Tema yok"), null,
                 Themes.NONE.equals(theme), () -> setSeasonalTheme(Themes.NONE));
-
-        section(I18n.resourceString(SettingsActivity.this, R.string.text_home_screen_widgets));
-        row(I18n.resourceString(SettingsActivity.this, R.string.text_home_screen_widget_settings),
-                () -> (HomeDashboard.isEnabled(this) ? I18n.resourceString(SettingsActivity.this, R.string.status_on) : I18n.resourceString(SettingsActivity.this, R.string.status_off)) + "  ›",
-                () -> openSubMenu("home_dashboard"));
-
-        section(I18n.resourceString(SettingsActivity.this, R.string.text_dock));
-        row(I18n.resourceString(SettingsActivity.this, R.string.text_dock_size),
-                () -> Scenes.dockScaleLabel(this),
-                () -> openSubMenu("dock_size"));
-        row(I18n.resourceString(SettingsActivity.this, R.string.text_dock_rows),
-                () -> Scenes.dockRowsLabel(this),
-                () -> {
-                    Scenes.cycleDockRows(this);
-                    refreshAll();
-                });
-        row(I18n.resourceString(SettingsActivity.this, R.string.text_show_app_names),
-                () -> Scenes.isDockNamesShown(this) ? I18n.resourceString(SettingsActivity.this, R.string.status_on) : I18n.resourceString(SettingsActivity.this, R.string.status_off),
-                () -> {
-                    Scenes.setDockNamesShown(this, !Scenes.isDockNamesShown(this));
-                    refreshAll();
-                });
 
         if (scenesLook) {
             section(I18n.resourceString(SettingsActivity.this, R.string.text_night_scenes_clock));
@@ -3133,6 +3151,10 @@ public class SettingsActivity extends Activity {
     private void subMenuHomeDashboard() {
         mainHeadView.setText(I18n.resourceString(SettingsActivity.this, R.string.text_home_screen_widget_settings));
         backSubMenuRow();
+        widgetsBody();
+    }
+
+    private void widgetsBody() {
         infoNote(I18n.resourceString(SettingsActivity.this, R.string.text_tip_press_and_hold_ok_on_any_widget_on_t));
         section(I18n.resourceString(SettingsActivity.this, R.string.text_home_screen_widgets));
         row(I18n.resourceString(SettingsActivity.this, R.string.text_enable_home_dashboard),
