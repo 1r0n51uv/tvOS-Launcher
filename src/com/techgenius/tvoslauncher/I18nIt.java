@@ -83,6 +83,9 @@ final class I18nIt {
         it("Christmas", "Natale");
         it("Twinkling lights along the top and falling snow", "Luci che brillano in alto e neve che scende");
         it("No theme", "Nessun tema");
+        it("Christmas from 1 to 30 December, New Year from 31 December to 6 January", "Natale dall'1 al 30 dicembre, Capodanno dal 31 dicembre al 6 gennaio");
+        it("New Year", "Capodanno");
+        it("Gold lights along the top and fireworks", "Luci dorate in alto e fuochi d'artificio");
         it("Home shows the new theme when you go back.", "Torna alla Home per vedere il nuovo tema.");
         it("OPTIONS", "OPZIONI");
         it("cp_bg_mode", "Sfondo del Centro di controllo");
