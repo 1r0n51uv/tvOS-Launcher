@@ -844,6 +844,8 @@ final class Suggestions {
     }
 
     static boolean start(Context c, Intent i) {
+        // Fire OS opens Settings through windows the Home button fix would send back to us
+        if (android.provider.Settings.ACTION_SETTINGS.equals(i.getAction())) PowerService.allowStockHome(4000L);
         try {
             c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             return true;

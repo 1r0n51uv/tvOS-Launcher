@@ -1839,6 +1839,11 @@ public class SettingsActivity extends Activity {
         row(I18n.resourceString(SettingsActivity.this, R.string.text_open_android_tv_settings),
                 () -> chev(),
                 () -> Suggestions.start(this, new Intent(Settings.ACTION_SETTINGS)));
+        if (Inputs.isFireOs(this)) {
+            row(I18n.s(this, "Open Fire TV Home", null),
+                    () -> chev(),
+                    () -> PowerService.openFireHome(this));
+        }
 
         section(I18n.resourceString(SettingsActivity.this, R.string.text_backup_restore));
         row(I18n.resourceString(SettingsActivity.this, R.string.text_backup_settings_to_download),

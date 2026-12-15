@@ -609,6 +609,7 @@ public final class ButtonMapper {
         if (code == KeyEvent.KEYCODE_HOME) {
             if (isHomeFixEnabled(c)) {
                 if (action == KeyEvent.ACTION_DOWN && ev.getRepeatCount() == 0) {
+                    PowerService.releaseStockHome();
                     final Context appCtx = c.getApplicationContext();
                     MAIN.post(() -> launchHome(appCtx));
                 }

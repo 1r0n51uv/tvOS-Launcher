@@ -101,6 +101,9 @@ final class I18nIt {
         it("No signal", "Nessun segnale");
         it("None", "Nessuna");
         it("Save", "Salva");
+        it("Fire TV Home", "Home di Fire TV");
+        it("Open the Amazon home; Home brings you back here", "Apre la Home Amazon; il tasto Home riporta qui");
+        it("Open Fire TV Home", "Apri la Home di Fire TV");
         it("Switching…", "Cambio ingresso\u2026");
         it("This input can't be shown", "Questo ingresso non si pu\u00f2 mostrare");
         map = null;

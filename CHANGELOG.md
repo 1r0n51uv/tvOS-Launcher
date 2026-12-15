@@ -2,6 +2,13 @@
 
 Novità del fork italiano, la più recente in alto. Il workflow Release pubblica come note della release la sezione `## [VERSIONE]` della versione; l'app la mostra in Impostazioni → Aggiornamenti → Mostra le novità. Le note di upstream sono nelle sue [release](https://github.com/techgenius1/tvOS-Launcher/releases).
 
+## [2.3.1]
+
+Del fork:
+
+- Fire TV: le Impostazioni di Fire OS si aprono al primo tocco. Prima, se la Home Amazon compariva senza una finestra di passaggio, la correzione del tasto Home la rimandava subito a tvOS Launcher e servivano più tentativi.
+- Fire TV: nuova voce «Home di Fire TV» nel Pannello di controllo e nelle Impostazioni Home, accanto a «Apri impostazioni Android TV», per aprire la Home Amazon. Il tasto Home riporta a tvOS Launcher.
+
 ## [2.3.0]
 
 Da upstream (2.3.0):

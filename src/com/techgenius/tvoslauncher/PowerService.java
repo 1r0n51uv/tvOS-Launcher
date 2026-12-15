@@ -1436,7 +1436,43 @@ public class PowerService extends AccessibilityService {
         }
     }
 
+    // The launcher itself opens Fire OS Settings or the Amazon home: its HomeActivity window must not be
+    // sent back. Settings: a short grace window (the first tap used to be lost when no trampoline window
+    // came first). Amazon home: held until another app, or the Home key, takes over.
+    private static volatile long stockHomeAllowedUntilMs;
+    private static volatile boolean stockHomeHeld;
+    private static volatile long stockHomeHeldSinceMs;
+
+    static void allowStockHome(long ms) {
+        stockHomeAllowedUntilMs = SystemClock.uptimeMillis() + ms;
+        cancelPendingStockHome();
+    }
+
+    static void releaseStockHome() {
+        stockHomeHeld = false;
+        stockHomeAllowedUntilMs = 0L;
+    }
+
+    /** Opens the Amazon (Fire TV) home and keeps it, bypassing the Home button fix. */
+    static boolean openFireHome(Context c) {
+        try {
+            stockHomeHeld = true;
+            stockHomeHeldSinceMs = SystemClock.uptimeMillis();
+            cancelPendingStockHome();
+            Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                    .setComponent(new android.content.ComponentName("com.amazon.tv.launcher",
+                            "com.amazon.tv.launcher.ui.HomeActivity_vNext"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            c.startActivity(i);
+            return true;
+        } catch (Exception e) {
+            stockHomeHeld = false;
+            return false;
+        }
+    }
+
     private void sendStockHomeBack(String pkg) {
+        if (stockHomeHeld || SystemClock.uptimeMillis() < stockHomeAllowedUntilMs) return;
         if (!"com.amazon.tv.launcher".equals(pkg) || !openingFireSettings()) {
             BootReceiver.launchHomeImmediately(this);
             return;
@@ -1459,6 +1495,10 @@ public class PowerService extends AccessibilityService {
             if (!isTransientOverlayOrIme(fgPkg)) {
                 cancelPendingStockHome();
                 noteWindow(fgPkg);
+                if (stockHomeHeld && !fgPkg.startsWith("com.amazon.") && !fgPkg.equals(getPackageName())
+                        && SystemClock.uptimeMillis() - stockHomeHeldSinceMs > 2500L) {
+                    stockHomeHeld = false;
+                }
                 boolean isOwnOverlay = fgPkg.equals(getPackageName())
                         && (ControlPanelOverlay.isShowing()
                             || RecentAppsOverlay.isShowing()
