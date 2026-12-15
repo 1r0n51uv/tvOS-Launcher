@@ -1261,10 +1261,8 @@ public final class HomeDashboard {
     }
 
     public static void setSelectedLeague(Context c, String code) {
-        prefs(c).edit()
-                .putString(KEY_FOOTBALL_LEAGUE, code)
-                .putLong(KEY_FOOTBALL_CACHE_TS, 0L)
-                .apply();
+        // Only the Football dialog uses this; the widget always shows the enabled competitions together.
+        prefs(c).edit().putString(KEY_FOOTBALL_LEAGUE, code).apply();
     }
 
     public interface FootballCallback {
@@ -1309,96 +1307,100 @@ public final class HomeDashboard {
         return urls;
     }
 
+    /** Widget data: every enabled competition, upcoming week, cached in memory and on disk. */
     public static void fetchFootballMatches(final Context c, final boolean force, final FootballCallback cb) {
+        fetchFootballMatchesFor(c, force, "all", true, cb);
+    }
+
+    private static final String[] ALL_LEAGUE_CODES = {
+        "ita.1", "uefa.champions", "uefa.europa", "uefa.europa.conf", "uefa.nations",
+        "fifa.world", "ita.coppa_italia", "eng.1", "eng.fa", "esp.1", "esp.copa_del_rey",
+        "ger.1", "ger.dfb_pokal", "fra.1", "ned.1", "por.1"
+    };
+
+    /**
+     * One competition ({@code league}) or "all" (the enabled ones). store=true keeps the result as the
+     * widget's data; the dialog looks at a single competition with store=false so the widget never
+     * changes because of what was browsed there.
+     */
+    public static void fetchFootballMatchesFor(final Context c, final boolean force, final String league,
+                                               final boolean store, final FootballCallback cb) {
         final SharedPreferences sp = prefs(c);
-        long now = System.currentTimeMillis();
-        long lastTs = sp.getLong(KEY_FOOTBALL_CACHE_TS, 0L);
-        boolean hasLive = false;
-        for (MatchItem m : sMemMatches) {
-            if (m.isLive) {
-                hasLive = true;
-                break;
+        if (store) {
+            long now = System.currentTimeMillis();
+            long lastTs = sp.getLong(KEY_FOOTBALL_CACHE_TS, 0L);
+            boolean hasLive = false;
+            for (MatchItem m : sMemMatches) {
+                if (m.isLive) {
+                    hasLive = true;
+                    break;
+                }
             }
-        }
-        long ttlMs = hasLive ? 120_000L : (10 * 60_000L);
-        if (!force && !sMemMatches.isEmpty() && (now - lastTs < ttlMs)) {
-            if (cb != null) cb.onResult(new ArrayList<MatchItem>(sMemMatches));
-            return;
+            long ttlMs = hasLive ? 120_000L : (10 * 60_000L);
+            if (!force && !sMemMatches.isEmpty() && (now - lastTs < ttlMs)) {
+                if (cb != null) cb.onResult(new ArrayList<MatchItem>(sMemMatches));
+                return;
+            }
         }
         EXEC.execute(() -> {
             List<MatchItem> all = new ArrayList<MatchItem>();
             Set<String> seenIds = new HashSet<String>();
-            String league = getSelectedLeague(c);
+            List<String> codes = new ArrayList<String>();
+            if ("all".equals(league)) {
+                // Fork: European competitions only, minus the ones switched off in Settings.
+                for (String code : ALL_LEAGUE_CODES) if (isLeagueEnabled(c, code)) codes.add(code);
+            } else {
+                codes.add(league);
+            }
+            // Current window plus each of the next days, so the coming matches (favourites too) are there
+            // even when they are not in the league's current matchday.
+            java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(6);
             try {
-                if ("all".equals(league)) {
-                    // Fork: European competitions only (ESPN's "all" board covers the world).
-                    String[] allCodes = {
-                        "ita.1", "uefa.champions", "uefa.europa", "uefa.europa.conf", "uefa.nations",
-                        "fifa.world", "ita.coppa_italia", "eng.1", "eng.fa", "esp.1", "esp.copa_del_rey",
-                        "ger.1", "ger.dfb_pokal", "fra.1", "ned.1", "por.1"
-                    };
-                    List<String> enabledCodes = new ArrayList<String>();
-                    for (String code : allCodes) if (isLeagueEnabled(c, code)) enabledCodes.add(code);
-                    String[] codes = enabledCodes.toArray(new String[0]);
-                    String firstRaw = null;
-                    for (String code : codes) {
-                        try {
-                            String json = httpGet(scoreboardUrl(code, null));
-                            if (firstRaw == null && json != null && json.contains("\"events\"")) {
-                                firstRaw = json;
-                            }
-                            List<MatchItem> sub = parseEspnEvents(c, json, "all".equals(code) ? "" : code);
-                            for (MatchItem m : sub) {
-                                String key = (m.id != null && !m.id.isEmpty())
-                                        ? m.id : (m.homeTeam + "|" + m.awayTeam + "|" + m.startEpochMs);
-                                if (seenIds.add(key)) {
-                                    all.add(m);
-                                }
-                            }
-                            if (code.equals(codes[0]) && !all.isEmpty() && cb != null) {
-                                final List<MatchItem> initial = new ArrayList<MatchItem>(all);
-                                sortMatches(c, initial);
-                                MAIN.post(() -> cb.onResult(initial));
-                            }
-                        } catch (Throwable ignored) {}
-                    }
-                    if (firstRaw != null) {
-                        sp.edit()
-                                .putString(KEY_FOOTBALL_CACHE_JSON, firstRaw)
-                                .putLong(KEY_FOOTBALL_CACHE_TS, System.currentTimeMillis())
-                                .apply();
-                    }
-                } else {
-                    String firstRaw = null;
-                    for (String url : scoreboardUrlsForLeague(league)) {
-                        try {
-                            String json = httpGet(url);
-                            List<MatchItem> sub = parseEspnEvents(c, json, league);
-                            if (firstRaw == null && !sub.isEmpty()) firstRaw = json;
-                            for (MatchItem m : sub) {
-                                String key = (m.id != null && !m.id.isEmpty())
-                                        ? m.id : (m.homeTeam + "|" + m.awayTeam + "|" + m.startEpochMs);
-                                if (seenIds.add(key)) all.add(m);
-                            }
-                        } catch (Throwable ignored) {}
-                    }
-                    if (firstRaw != null) {
-                        sp.edit()
-                                .putString(KEY_FOOTBALL_CACHE_JSON, firstRaw)
-                                .putLong(KEY_FOOTBALL_CACHE_TS, System.currentTimeMillis())
-                                .apply();
+                List<java.util.concurrent.Future<List<MatchItem>>> futures =
+                        new ArrayList<java.util.concurrent.Future<List<MatchItem>>>();
+                for (final String code : codes) {
+                    futures.add(pool.submit(() -> {
+                        List<MatchItem> out = new ArrayList<MatchItem>();
+                        for (String url : scoreboardUrlsForLeague(code)) {
+                            try {
+                                out.addAll(parseEspnEvents(c, httpGet(url), code));
+                            } catch (Throwable ignored) {}
+                        }
+                        return out;
+                    }));
+                }
+                boolean posted = false;
+                for (java.util.concurrent.Future<List<MatchItem>> f : futures) {
+                    try {
+                        for (MatchItem m : f.get()) {
+                            String key = (m.id != null && !m.id.isEmpty())
+                                    ? m.id : (m.homeTeam + "|" + m.awayTeam + "|" + m.startEpochMs);
+                            if (seenIds.add(key)) all.add(m);
+                        }
+                    } catch (Throwable ignored) {}
+                    if (!posted && !all.isEmpty() && cb != null && futures.size() > 1) {
+                        posted = true;
+                        final List<MatchItem> initial = new ArrayList<MatchItem>(all);
+                        sortMatches(c, initial);
+                        MAIN.post(() -> cb.onResult(initial));
                     }
                 }
-            } catch (Throwable ignored) {}
+            } finally {
+                pool.shutdown();
+            }
 
             sortMatches(c, all);
-            if (!all.isEmpty()) {
-                sMemMatches = all;
+            List<MatchItem> result = all;
+            if (store) {
+                if (!all.isEmpty()) {
+                    sMemMatches = all;
+                    sp.edit().putLong(KEY_FOOTBALL_CACHE_TS, System.currentTimeMillis()).apply();
+                } else {
+                    result = getCachedMatches(c);
+                }
             }
-            final List<MatchItem> result = !all.isEmpty() ? all : getCachedMatches(c);
-            if (cb != null) {
-                MAIN.post(() -> cb.onResult(result));
-            }
+            final List<MatchItem> res = result;
+            if (cb != null) MAIN.post(() -> cb.onResult(res));
         });
     }
 
@@ -1410,9 +1412,9 @@ public final class HomeDashboard {
         Collections.sort(list, new Comparator<MatchItem>() {
             @Override
             public int compare(MatchItem a, MatchItem b) {
-                if (a.isFav != b.isFav) return a.isFav ? -1 : 1;
-                if (a.isLive != b.isLive) return a.isLive ? -1 : 1;
                 if (a.isFinished != b.isFinished) return a.isFinished ? 1 : -1;
+                if (a.isLive != b.isLive) return a.isLive ? -1 : 1;
+                if (a.isFav != b.isFav) return a.isFav ? -1 : 1;
                 return Long.compare(a.startEpochMs, b.startEpochMs);
             }
         });
@@ -2008,7 +2010,9 @@ public final class HomeDashboard {
         final Runnable bindMatches = new Runnable() {
             @Override
             public void run() {
-                List<MatchItem> list = getCachedMatches(host);
+                // Upcoming and live only (live, then favourites, then by kick-off); the dialog lists the rest.
+                List<MatchItem> list = new ArrayList<MatchItem>();
+                for (MatchItem m0 : getCachedMatches(host)) if (!m0.isFinished) list.add(m0);
                 if (list.isEmpty()) {
                     String emptySig = fetchedOnce[0] ? "EMPTY_DONE" : "EMPTY";
                     if (emptySig.equals(lastMatchSig[0]) && matchRows.getChildCount() > 0) return;
@@ -3812,6 +3816,9 @@ public final class HomeDashboard {
         final boolean[] favOnly = { favOnlyFilter };
         final int[] gen = { 0 };
         final Runnable[] loadRef = new Runnable[1];
+        final Runnable[] renderRef = new Runnable[1];
+        // What the dialog lists: the widget's data for "all", else the single competition picked here.
+        final List<MatchItem>[] shown = new List[] { getCachedMatches(host) };
 
         LinearLayout panel = createModalContainer(host, dp(host, 680));
 
@@ -3898,9 +3905,8 @@ public final class HomeDashboard {
             @Override
             public void run() {
                 listCol.removeAllViews();
-                List<MatchItem> allMatches = getCachedMatches(host);
                 List<MatchItem> matches = new ArrayList<MatchItem>();
-                for (MatchItem m : allMatches) {
+                for (MatchItem m : shown[0]) {
                     if (!favOnly[0] || m.isFav) matches.add(m);
                 }
                 if (matches.isEmpty()) {
@@ -3914,7 +3920,6 @@ public final class HomeDashboard {
                     listCol.addView(empty);
                     return;
                 }
-                final Runnable load = loadRef[0];
         int logoPx = dp(host, 22);
             for (int i = 0; i < Math.min(45, matches.size()); i++) {
                 final MatchItem m = matches.get(i);
@@ -3995,13 +4000,17 @@ public final class HomeDashboard {
                     @Override
                     public void onClick(View v) {
                         toggleFavoriteTeam(host, m.homeTeam);
-                        load.run();
+                        sortMatches(host, shown[0]);
+                        renderRef[0].run();
+                        fetchFootballMatches(host, true, r -> { if (onUpdated != null) onUpdated.run(); });
                     }
                 });
                 listCol.addView(row, rlp);
             }
             }
         };
+
+        renderRef[0] = render;
 
         // Loading keeps the dialog open: skeleton rows until matches arrive, and results of an older
         // request (the "all" board answers twice) never overwrite a newer one.
@@ -4011,9 +4020,11 @@ public final class HomeDashboard {
                 final int myGen = ++gen[0];
                 listCol.removeAllViews();
                 addFootballSkeleton(host, listCol, 6);
-                fetchFootballMatches(host, true, matches -> {
+                String lg = getSelectedLeague(host);
+                fetchFootballMatchesFor(host, true, lg, "all".equals(lg), matches -> {
                     if (myGen != gen[0] || !d.isShowing()) return;
-                    if (onUpdated != null) onUpdated.run();
+                    shown[0] = matches;
+                    if ("all".equals(getSelectedLeague(host)) && onUpdated != null) onUpdated.run();
                     render.run();
                 });
             }
@@ -4022,7 +4033,7 @@ public final class HomeDashboard {
         addModalScrollList(host, panel, listCol, 300, 10);
 
         presentNativeGlassDialog(host, d, panel);
-        render.run();
+        if ("all".equals(getSelectedLeague(host))) render.run(); else loadRef[0].run();
         filterBtn.requestFocus();
     }
 
