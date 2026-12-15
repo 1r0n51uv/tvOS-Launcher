@@ -1981,6 +1981,7 @@ public final class ControlPanelOverlay {
                 I18n.resourceString(svc, R.string.text_wi_fi_picture_sound_and_the_rest_of_the),
                 () -> {
                     closeSheet.run();
+                    PowerService.allowStockHome(4000L);
                     startExternal(svc, new Intent(Settings.ACTION_SETTINGS));
                 });
         LinearLayout.LayoutParams tvlp = new LinearLayout.LayoutParams(
@@ -1988,6 +1989,24 @@ public final class ControlPanelOverlay {
         tvlp.topMargin = dp(u, 2);
         card.addView(btnTvSettings, tvlp);
         rows.add(btnTvSettings);
+
+        if (Inputs.isFireOs(svc)) {
+            View btnFireHome = makeOverlayGearOptionRow(
+                    svc,
+                    u,
+                    "gear",
+                    I18n.s(svc, "Fire TV Home", null),
+                    I18n.s(svc, "Open the Amazon home; Home brings you back here", null),
+                    () -> {
+                        closeSheet.run();
+                        PowerService.openFireHome(svc);
+                    });
+            LinearLayout.LayoutParams fhlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            fhlp.topMargin = dp(u, 2);
+            card.addView(btnFireHome, fhlp);
+            rows.add(btnFireHome);
+        }
 
         if (CustomMedia.isRedditWallpaperActiveOnCurrentLook(svc)) {
             View btnNextWall = makeOverlayGearOptionRow(
