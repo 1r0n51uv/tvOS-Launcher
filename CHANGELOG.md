@@ -7,6 +7,7 @@ Novità del fork italiano, la più recente in alto. Il workflow Release pubblica
 Del fork:
 
 - Tema Natale e Capodanno più leggeri: il festone è disegnato una volta sola (si animano solo le lucine, molte meno di prima), la neve ha meno fiocchi, Babbo Natale e le banconote non fanno ridisegnare lo schermo quando non ci sono, e le animazioni girano a frequenza più bassa.
+- Tema Natale: Babbo Natale passa più spesso (ogni 15-35 secondi circa) e a quote, pendenze e dimensioni diverse, non più sempre in alto.
 - Liquid Glass nelle Impostazioni ovunque: oltre alle righe, ora anche la barra laterale con le sue icone e le barre dei messaggi e dei suggerimenti.
 
 ## [2.5.6]

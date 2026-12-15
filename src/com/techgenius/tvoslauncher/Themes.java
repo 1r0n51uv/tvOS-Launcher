@@ -250,7 +250,7 @@ final class Themes {
         private static final int DUST = 90;
         private final float[] dx = new float[DUST], dy = new float[DUST], dl = new float[DUST];
         private int dustNext;
-        private float wait = 10f, t = -1f, duration, yBase, gallop;
+        private float wait = 5f, t = -1f, duration, yBase, yEnd, scale = 1f, gallop;
 
         @Override
         void timerTick(float dt) {
@@ -284,21 +284,25 @@ final class Themes {
                 idle = false;
                 t = 0;
                 toRight = r.nextBoolean();
-                duration = 11f + r.nextFloat() * 4f;
-                yBase = h * (0.13f + r.nextFloat() * 0.12f);
+                duration = 9f + r.nextFloat() * 5f;
+                // Anywhere on the screen, climbing, diving or level, and in different sizes (near / far).
+                yBase = h * (0.10f + r.nextFloat() * 0.62f);
+                yEnd = h * (0.08f + r.nextFloat() * 0.62f);
+                scale = 0.7f + r.nextFloat() * 0.6f;
             }
             t += dt;
             gallop += dt;
-            float s = dp * 1.05f;
+            float s = dp * scale;
             float span = 240 * s;
             float k = t / duration;
             if (k >= 1f) {
                 t = -1f;
-                wait = 45f + r.nextFloat() * 50f;
+                wait = 14f + r.nextFloat() * 22f;
                 return;
             }
             float x = toRight ? -span + (w + span * 2) * k : w + span - (w + span * 2) * k;
-            float y = yBase - (float) Math.sin(k * Math.PI) * h * 0.05f + (float) Math.sin(gallop * 3f) * 3 * dp;
+            float y = yBase + (yEnd - yBase) * k - (float) Math.sin(k * Math.PI) * h * 0.05f
+                    + (float) Math.sin(gallop * 3f) * 3 * dp;
             // Trail of sparkles from the sleigh's back.
             if (r.nextFloat() < 0.8f) {
                 int i = dustNext++ % DUST;
