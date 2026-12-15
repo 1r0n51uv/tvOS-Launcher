@@ -2576,6 +2576,8 @@ public class SettingsActivity extends Activity {
             subMenuDockSize();
         } else if ("home_dashboard".equals(subId)) {
             subMenuHomeDashboard();
+        } else if ("football_leagues".equals(subId)) {
+            subMenuFootballLeagues();
         } else if ("releases_countries".equals(subId)) {
             subMenuReleasesCountries();
         } else if ("news_country".equals(subId)) {
@@ -2962,6 +2964,9 @@ public class SettingsActivity extends Activity {
         row("📰  " + I18n.resourceString(this, R.string.text_news_country_setting) + "…",
                 () -> HomeDashboard.getNewsCountrySummary(this),
                 () -> openSubMenu("news_country"));
+        row("⚽  " + tr("Football competitions", null) + "…",
+                () -> HomeDashboard.enabledLeagueCount(this) + "/" + (HomeDashboard.LEAGUES.length - 1),
+                () -> openSubMenu("football_leagues"));
         row(I18n.resourceString(SettingsActivity.this, R.string.text_add_favorite_football_team_0ba5b6),
                 () -> "＋",
                 this::promptAddFavoriteTeamDialog);
@@ -2971,6 +2976,29 @@ public class SettingsActivity extends Activity {
                         : I18n.resourceString(SettingsActivity.this, R.string.settings_configured_check),
                 () -> NotesCalendarWidgets.promptIcalUrlDialog(this, this::refreshAll));
         infoNote(I18n.resourceString(SettingsActivity.this, R.string.text_displayed_when_no_app_is_focused_when_fo));
+    }
+
+    private void subMenuFootballLeagues() {
+        mainHeadView.setText(tr("Football competitions", null));
+        backSubMenuRow();
+        section(tr("Shown in the Football widget", null));
+        for (String[] lg : HomeDashboard.LEAGUES) {
+            final String code = lg[0];
+            if ("all".equals(code)) continue;
+            boolean on = HomeDashboard.isLeagueEnabled(this, code);
+            choiceRow(lg[1],
+                    on ? tr("Shown. Press OK to hide", null) : tr("Hidden. Press OK to show", null),
+                    on,
+                    () -> {
+                        if (!HomeDashboard.toggleLeagueEnabled(this, code)) {
+                            showStatusMsg(tr("At least one competition must stay on", null));
+                        } else {
+                            HomeDashboard.fetchFootballMatches(this, true, null);
+                        }
+                        rebuildMainRows();
+                    });
+        }
+        infoNote(tr("Hidden competitions disappear from the Football widget, its picker and “All Leagues & Cups”.", null));
     }
 
     private void subMenuReleasesCountries() {

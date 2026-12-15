@@ -103,6 +103,14 @@ final class I18nIt {
         it("Save", "Salva");
         it("Fire TV Home", "Home di Fire TV");
         it("Open the Amazon home; Home brings you back here", "Apre la Home Amazon; il tasto Home riporta qui");
+        it("Football competitions", "Campionati di calcio");
+        it("Shown in the Football widget", "Mostrati nel widget Calcio");
+        it("Shown. Press OK to hide", "Mostrato. Premi OK per nascondere");
+        it("Hidden. Press OK to show", "Nascosto. Premi OK per mostrare");
+        it("At least one competition must stay on", "Almeno un campionato deve restare attivo");
+        it("Hidden competitions disappear from the Football widget, its picker and \u201cAll Leagues & Cups\u201d.", "I campionati nascosti spariscono dal widget Calcio, dal suo selettore e da \u201cAll Leagues & Cups\u201d.");
+        it("Filter", "Filtro");
+        it("Competition", "Campionato");
         it("Open Fire TV Home", "Apri la Home di Fire TV");
         it("Switching…", "Cambio ingresso\u2026");
         it("This input can't be shown", "Questo ingresso non si pu\u00f2 mostrare");
