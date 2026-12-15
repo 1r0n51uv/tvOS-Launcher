@@ -97,8 +97,13 @@ final class I18nIt {
         it("Refraction at the edges", "Rifrazione sui bordi");
         it("Light on the rim", "Luce sul bordo");
         it("Glass tint", "Tinta del vetro");
-        it("Liquid lens (experimental)", "Lente liquida (sperimentale)");
-        it("Colour fringes at the edges and two highlights, like iOS 26. Heavier on the TV", "Frange di colore sui bordi e due riflessi, come iOS 26. Più pesante per la TV");
+        it("Blur", "Sfocatura");
+        it("Maximum", "Massima");
+        it("Low", "Basso");
+        it("Medium", "Medio");
+        it("High", "Alto");
+        it("Background music", "Musica di sottofondo");
+        it("Jingle Bells at Christmas, Auld Lang Syne at New Year, a music box otherwise", "Jingle Bells a Natale, Auld Lang Syne a Capodanno, un carillon negli altri giorni");
         it("Gold lights along the top and fireworks", "Luci dorate in alto e fuochi d'artificio");
         it("Home shows the new theme when you go back.", "Torna alla Home per vedere il nuovo tema.");
         it("OPTIONS", "OPZIONI");

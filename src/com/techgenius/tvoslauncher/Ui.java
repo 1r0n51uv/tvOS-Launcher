@@ -107,6 +107,8 @@ public final class Ui {
         return b;
     }
 
+    static volatile int glassBlurLevel = 1;
+
     /** Liquid Glass backdrop: blurred image with boosted saturation and a slight lift, baked in a single bitmap. */
     static android.graphics.Bitmap glassBackdrop(android.graphics.Bitmap src, int w, int h) {
         if (src == null || src.isRecycled()) return null;
@@ -118,7 +120,9 @@ public final class Ui {
         android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
         p.setColorFilter(new android.graphics.ColorMatrixColorFilter(cm));
         new android.graphics.Canvas(out).drawBitmap(src, null, new android.graphics.Rect(0, 0, w, h), p);
-        blurInPlace(out, w, h, 3, 3);
+        // Fork: Settings -> Liquid Glass -> Blur (0 light, 1 normal, 2 strong, 3 maximum).
+        int lvl = glassBlurLevel;
+        blurInPlace(out, w, h, lvl <= 0 ? 1 : lvl == 1 ? 3 : lvl == 2 ? 5 : 8, lvl <= 0 ? 2 : 3);
         return out;
     }
 

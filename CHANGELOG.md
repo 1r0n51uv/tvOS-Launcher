@@ -2,6 +2,15 @@
 
 Novità del fork italiano, la più recente in alto. Il workflow Release pubblica come note della release la sezione `## [VERSIONE]` della versione; l'app la mostra in Impostazioni → Aggiornamenti → Mostra le novità. Le note di upstream sono nelle sue [release](https://github.com/techgenius1/tvOS-Launcher/releases).
 
+## [2.5.5]
+
+Del fork:
+
+- Tema Natale: in alto ora c'è un festone di abete con palline, fiocchi rossi e lucine colorate che cambiano gioco (prima le luci erano uguali a quelle di Capodanno). Tolta la neve sopra widget e app.
+- Musica di sottofondo sulla Home, a tema: Jingle Bells a Natale, Auld Lang Syne a Capodanno, un carillon negli altri giorni. Si regola o si spegne da Impostazioni → Aspetto e scene → Musica di sottofondo; si ferma quando apri un'app.
+- Liquid Glass: tolta la «Lente liquida» sperimentale; nuova regolazione della sfocatura a 4 livelli (leggera, normale, forte, massima).
+- Impostazioni: la barra a sinistra ora scorre, così si raggiungono tutte le voci.
+
 ## [2.5.4]
 
 Del fork:

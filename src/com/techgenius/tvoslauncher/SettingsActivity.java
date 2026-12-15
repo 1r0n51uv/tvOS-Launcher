@@ -332,8 +332,18 @@ public class SettingsActivity extends Activity {
         sideList.setClipChildren(false);
         sideList.setClipToPadding(false);
         sideList.setPaddingRelative(u(8), u(4), u(8), u(8));
-        sideCol.addView(sideList, new LinearLayout.LayoutParams(
+        // Fork: the sections no longer fit in the height of the screen, so the sidebar scrolls
+        // (ScrollView brings the focused row into view by itself).
+        ScrollView sideScroll = new ScrollView(this);
+        sideScroll.setVerticalScrollBarEnabled(false);
+        sideScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        sideScroll.setClipToPadding(false);
+        sideScroll.setFillViewport(true);
+        sideScroll.setSmoothScrollingEnabled(true);
+        sideScroll.addView(sideList, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        sideCol.addView(sideScroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         buildSidebarRows();
 
@@ -1074,6 +1084,15 @@ public class SettingsActivity extends Activity {
                 Themes.NEW_YEAR.equals(theme), () -> setSeasonalTheme(Themes.NEW_YEAR));
         choiceRow(tr("No theme", "Tema yok"), null,
                 Themes.NONE.equals(theme), () -> setSeasonalTheme(Themes.NONE));
+        final String[] musicLabels = { tr("Off", null), tr("Low", null), tr("Medium", null), tr("High", null) };
+        twoLineRow(tr("Background music", null),
+                () -> musicLabels[Math.max(0, Math.min(3, ThemeMusic.volumeLevel(this)))] + " · "
+                        + tr("Jingle Bells at Christmas, Auld Lang Syne at New Year, a music box otherwise", null),
+                () -> {
+                    getSharedPreferences("settings", MODE_PRIVATE).edit().putInt(ThemeMusic.PREF_VOLUME,
+                            (ThemeMusic.volumeLevel(this) + 1) % 4).apply();
+                    refreshAll();
+                });
 
         // Fork: Liquid Glass of the dock, widgets and buttons.
         section(tr("LIQUID GLASS", null));
@@ -1102,13 +1121,13 @@ public class SettingsActivity extends Activity {
                             (gp.getInt(MainActivity.LiquidGlass.PREF_TINT, 1) + 1) % 3).apply();
                     refreshAll();
                 });
-        choiceRow(tr("Liquid lens (experimental)", null),
-                tr("Colour fringes at the edges and two highlights, like iOS 26. Heavier on the TV", null),
-                gp.getBoolean(MainActivity.LiquidGlass.PREF_EXPERIMENTAL, false),
+        final String[] blurLabels = { tr("Light", null), tr("Normal", null), tr("Strong", null), tr("Maximum", null) };
+        row(tr("Blur", null),
+                () -> blurLabels[Math.max(0, Math.min(3, gp.getInt(MainActivity.LiquidGlass.PREF_BLUR, 1)))],
                 () -> {
-                    gp.edit().putBoolean(MainActivity.LiquidGlass.PREF_EXPERIMENTAL,
-                            !gp.getBoolean(MainActivity.LiquidGlass.PREF_EXPERIMENTAL, false)).apply();
-                    rebuildMainRows();
+                    gp.edit().putInt(MainActivity.LiquidGlass.PREF_BLUR,
+                            (gp.getInt(MainActivity.LiquidGlass.PREF_BLUR, 1) + 1) % 4).apply();
+                    refreshAll();
                 });
 
         if (scenesLook) {

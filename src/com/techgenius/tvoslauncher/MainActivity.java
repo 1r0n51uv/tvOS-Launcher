@@ -492,6 +492,7 @@ public class MainActivity extends Activity {
         resumed = true;
         activeInstance = this;
         if (themeLayer != null) themeLayer.setRunning(true);
+        ThemeMusic.start(this);
         clearLaunchDim();
         boolean resumedFromBackground = wasStopped;
         wasStopped = false;
@@ -654,6 +655,7 @@ public class MainActivity extends Activity {
         super.onPause();
         resumed = false;
         if (themeLayer != null) themeLayer.setRunning(false);
+        ThemeMusic.pause();
         if (ambientShowcase && (android.os.SystemClock.uptimeMillis() - ambientEnterTime > 1000L)) {
             exitAmbientShowcase();
         }
@@ -1060,16 +1062,6 @@ public class MainActivity extends Activity {
         // Seasonal theme over everything on Home, under the launch dim.
         themeLayer = Themes.buildLayer(this);
         if (themeLayer != null) {
-            // Christmas snow settles on the widgets and the app tiles of whichever look is on.
-            themeLayer.setTargets(out -> {
-                if (Scenes.isScenesLook(this) && sceneHome != null) {
-                    out.addAll(sceneHome.dockTiles);
-                    out.addAll(sceneHome.dashboardCards);
-                } else {
-                    out.addAll(tiles);
-                    out.addAll(classicDashboardCards);
-                }
-            });
             root.addView(themeLayer, match());
         }
 
@@ -1873,24 +1865,25 @@ public class MainActivity extends Activity {
 
         // Fork: Settings -> Look and scenes -> Liquid Glass. Read once when Home is built.
         static final String PREF_REFRACTION = "glass_refraction", PREF_RIM = "glass_rim",
-                PREF_TINT = "glass_tint", PREF_EXPERIMENTAL = "glass_liquid_lens";
+                PREF_TINT = "glass_tint", PREF_BLUR = "glass_blur";
         /** Refraction: 0 off, 1 light, 2 normal, 3 strong. Rim: 0 soft, 1 normal, 2 bright. Tint: 0 clear, 1 normal, 2 dark. */
         static int cfgRefraction = 2, cfgRim = 1, cfgTint = 1;
-        /** Experimental "liquid lens": colour dispersion at the edge and a two-lobe specular highlight. */
-        static boolean cfgExperimental;
+        /** Blur of the glass backdrop: 0 light, 1 normal, 2 strong, 3 maximum. */
+        static int cfgBlur = 1;
 
         static void loadConfig(Context c) {
             android.content.SharedPreferences sp = c.getSharedPreferences("settings", Context.MODE_PRIVATE);
             cfgRefraction = sp.getInt(PREF_REFRACTION, 2);
             cfgRim = sp.getInt(PREF_RIM, 1);
             cfgTint = sp.getInt(PREF_TINT, 1);
-            cfgExperimental = sp.getBoolean(PREF_EXPERIMENTAL, false);
+            cfgBlur = sp.getInt(PREF_BLUR, 1);
+            Ui.glassBlurLevel = cfgBlur;
         }
 
         static String configSig(Context c) {
             android.content.SharedPreferences sp = c.getSharedPreferences("settings", Context.MODE_PRIVATE);
             return sp.getInt(PREF_REFRACTION, 2) + "|" + sp.getInt(PREF_RIM, 1) + "|" + sp.getInt(PREF_TINT, 1)
-                    + "|" + sp.getBoolean(PREF_EXPERIMENTAL, false);
+                    + "|" + sp.getInt(PREF_BLUR, 1);
         }
 
         static float refractionK() {
@@ -1909,23 +1902,6 @@ public class MainActivity extends Activity {
             return lens * refractionK();
         }
 
-        boolean expOn() {
-            return cfgExperimental && !lowRamMode;
-        }
-
-        final Paint expR = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        final Paint expG = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        final Paint expB = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        final Paint spec = new Paint(Paint.ANTI_ALIAS_FLAG);
-        final Paint specGlow = new Paint(Paint.ANTI_ALIAS_FLAG);
-        android.graphics.BitmapShader shR, shG, shB;
-
-        private static android.graphics.ColorMatrixColorFilter channel(int ch) {
-            float[] m = new float[20];
-            m[ch * 5 + ch] = 1f;
-            m[18] = 1f;   // keep alpha
-            return new android.graphics.ColorMatrixColorFilter(m);
-        }
 
         interface Backdrop {
             Bitmap get();
@@ -1973,18 +1949,6 @@ public class MainActivity extends Activity {
             dockOuterShadow.setStyle(Paint.Style.STROKE);
             dockOuterShadow.setStrokeWidth(0.85f * density);
             dockOuterShadow.setColor(0x34000000);
-            expR.setStyle(Paint.Style.STROKE);
-            expG.setStyle(Paint.Style.STROKE);
-            expB.setStyle(Paint.Style.STROKE);
-            expR.setColorFilter(channel(0));
-            expG.setColorFilter(channel(1));
-            expB.setColorFilter(channel(2));
-            expG.setXfermode(new android.graphics.PorterDuffXfermode(PorterDuff.Mode.ADD));
-            expB.setXfermode(new android.graphics.PorterDuffXfermode(PorterDuff.Mode.ADD));
-            spec.setStyle(Paint.Style.STROKE);
-            spec.setStrokeWidth(1.6f * density);
-            specGlow.setStyle(Paint.Style.STROKE);
-            specGlow.setStrokeWidth(5f * density);
         }
 
         boolean lit, adaptive, clearDockGlass;
@@ -2107,19 +2071,6 @@ public class MainActivity extends Activity {
                 float l = Math.min(effLens(), Math.min(box.width(), box.height()) / 3f);
                 lens1.setStrokeWidth(l);
             }
-            // Experimental lens: ring width and the two specular lobes.
-            float ew = Math.min(Math.max(lens, 5 * density) * 1.2f, Math.min(box.width(), box.height()) / 3.2f);
-            expR.setStrokeWidth(ew);
-            expG.setStrokeWidth(ew);
-            expB.setStrokeWidth(ew);
-            float cx = box.centerX(), cy = box.centerY();
-            float[] pos = {0.0f, 0.125f, 0.25f, 0.5f, 0.625f, 0.75f, 1f};
-            // SweepGradient starts at 3 o'clock going clockwise: lobes at 45 (bottom right, back-lit) and
-            // 225 degrees (top left, front-lit, brighter).
-            int[] lobesTl = {0x00FFFFFF, 0x90FFFFFF, 0x00FFFFFF, 0x00FFFFFF, 0xE0FFFFFF, 0x00FFFFFF, 0x00FFFFFF};
-            spec.setShader(new android.graphics.SweepGradient(cx, cy, lobesTl, pos));
-            int[] glowTl = {0x00FFFFFF, 0x26FFFFFF, 0x00FFFFFF, 0x00FFFFFF, 0x40FFFFFF, 0x00FFFFFF, 0x00FFFFFF};
-            specGlow.setShader(new android.graphics.SweepGradient(cx, cy, glowTl, pos));
         }
 
         /** Maps the full-screen backdrop onto this surface's on-screen spot, optionally magnified. */
@@ -2156,14 +2107,7 @@ public class MainActivity extends Activity {
                         shader2 = new android.graphics.BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
                         lens1.setShader(shader2);
                     }
-                    if (expOn()) {
-                        shR = new android.graphics.BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-                        shG = new android.graphics.BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-                        shB = new android.graphics.BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-                        expR.setShader(shR);
-                        expG.setShader(shG);
-                        expB.setShader(shB);
-                    }
+
                     body.setShader(shader1);
                     shaderFor = b;
                     matFor = null;
@@ -2194,13 +2138,7 @@ public class MainActivity extends Activity {
                     if (!adaptive && !lowRamMode && effLens() > 0 && shader2 != null) {
                         place(shader2, b, 1f + (clearDockGlass ? 0.07f : 0.04f) * rk);
                     }
-                    if (expOn() && shR != null) {
-                        // Each colour bent by a slightly different amount: spectral fringes at the rim.
-                        float k = Math.max(0.5f, rk);
-                        place(shR, b, 1f + 0.050f * k);
-                        place(shG, b, 1f + 0.068f * k);
-                        place(shB, b, 1f + 0.088f * k);
-                    }
+
                 }
             } else if (!lit && minBlack > 0) {
                 fill.setColor((minBlack << 24) | 0x161822);
@@ -2264,15 +2202,6 @@ public class MainActivity extends Activity {
                     tmp.set(box.left + w1 / 2, box.top + w1 / 2, box.right - w1 / 2, box.bottom - w1 / 2);
                     c.drawRoundRect(tmp, Math.max(0f, r - w1 / 2), Math.max(0f, r - w1 / 2), lens1);
                 }
-                if (expOn() && shR != null) {
-                    float w1 = expR.getStrokeWidth();
-                    tmp.set(box.left + w1 / 2, box.top + w1 / 2, box.right - w1 / 2, box.bottom - w1 / 2);
-                    float rr = Math.max(0f, r - w1 / 2);
-                    // Red replaces, green and blue are added: the three shifted images recombine.
-                    c.drawRoundRect(tmp, rr, rr, expR);
-                    c.drawRoundRect(tmp, rr, rr, expG);
-                    c.drawRoundRect(tmp, rr, rr, expB);
-                }
             }
             int tintCol = fill.getColor();
             if (cfgTint != 1) {
@@ -2297,13 +2226,6 @@ public class MainActivity extends Activity {
             } else {
                 float in = rim.getStrokeWidth() / 2f;
                 c.drawRoundRect(box.left + in, box.top + in, box.right - in, box.bottom - in, r - in, r - in, rim);
-            }
-            if (expOn()) {
-                float gi = specGlow.getStrokeWidth() / 2f, si = spec.getStrokeWidth() / 2f;
-                c.drawRoundRect(box.left + gi, box.top + gi, box.right - gi, box.bottom - gi,
-                        Math.max(0f, r - gi), Math.max(0f, r - gi), specGlow);
-                c.drawRoundRect(box.left + si, box.top + si, box.right - si, box.bottom - si,
-                        Math.max(0f, r - si), Math.max(0f, r - si), spec);
             }
         }
 
