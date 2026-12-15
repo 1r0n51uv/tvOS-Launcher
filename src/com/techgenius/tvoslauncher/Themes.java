@@ -89,16 +89,30 @@ final class Themes {
             if (on) invalidate();
         }
 
+        /** Set by frame() when nothing is on screen (no sleigh, no banknotes): redraw only once a second. */
+        boolean idle;
+
+        long frameMs() {
+            return FRAME_MS;
+        }
+
         abstract void frame(Canvas c, float dt, int w, int h);
 
         @Override
         protected final void onDraw(Canvas c) {
             long now = System.nanoTime();
             float dt = last == 0 ? 0f : Math.min(0.05f, (now - last) / 1e9f);
+            // After an idle second the step is capped, but time still passes for the timers.
+            if (idle) dt = Math.min(1.1f, last == 0 ? 0f : (now - last) / 1e9f);
             last = now;
             int w = getWidth(), h = getHeight();
-            if (w > 0 && h > 0) frame(c, dt, w, h);
-            if (running) postInvalidateDelayed(FRAME_MS);
+            if (w > 0 && h > 0) frame(c, idle ? Math.min(dt, 0.05f) : dt, w, h);
+            if (idle && w > 0) timerTick(dt);
+            if (running) postInvalidateDelayed(idle ? 1000L : frameMs());
+        }
+
+        /** Idle views advance their wait timers here, by the real time passed. */
+        void timerTick(float dt) {
         }
     }
 
@@ -140,7 +154,7 @@ final class Themes {
 
     /** Falling snow: round flakes, six-armed crystals and small stars, turning slowly. */
     static final class SnowView extends Anim {
-        private static final int COUNT = 80;
+        private static final int COUNT = 42;
 
         private final float[] baseX = new float[COUNT], y = new float[COUNT], radius = new float[COUNT],
                 speed = new float[COUNT], phase = new float[COUNT], sway = new float[COUNT], freq = new float[COUNT],
@@ -175,6 +189,11 @@ final class Themes {
                 baseX[i] = r.nextFloat() * w;
                 y[i] = r.nextFloat() * h;
             }
+        }
+
+        @Override
+        long frameMs() {
+            return 40;
         }
 
         @Override
@@ -231,7 +250,12 @@ final class Themes {
         private static final int DUST = 90;
         private final float[] dx = new float[DUST], dy = new float[DUST], dl = new float[DUST];
         private int dustNext;
-        private float wait = 10f, t = -1f, duration, yBase, gallop;
+        private float wait = 5f, t = -1f, duration, yBase, yEnd, scale = 1f, gallop;
+
+        @Override
+        void timerTick(float dt) {
+            wait -= dt;
+        }
         private boolean toRight;
 
         SantaView(Context c) {
@@ -252,25 +276,33 @@ final class Themes {
                 c.drawCircle(dx[i], dy[i], 1.6f * dp, p);
             }
             if (t < 0) {
-                wait -= dt;
+                boolean dust = false;
+                for (int i = 0; i < DUST; i++) if (dl[i] > 0) { dust = true; break; }
+                idle = !dust;
+                if (!idle) { wait -= dt; }
                 if (wait > 0) return;
+                idle = false;
                 t = 0;
                 toRight = r.nextBoolean();
-                duration = 11f + r.nextFloat() * 4f;
-                yBase = h * (0.13f + r.nextFloat() * 0.12f);
+                duration = 9f + r.nextFloat() * 5f;
+                // Anywhere on the screen, climbing, diving or level, and in different sizes (near / far).
+                yBase = h * (0.10f + r.nextFloat() * 0.62f);
+                yEnd = h * (0.08f + r.nextFloat() * 0.62f);
+                scale = 0.7f + r.nextFloat() * 0.6f;
             }
             t += dt;
             gallop += dt;
-            float s = dp * 1.05f;
+            float s = dp * scale;
             float span = 240 * s;
             float k = t / duration;
             if (k >= 1f) {
                 t = -1f;
-                wait = 45f + r.nextFloat() * 50f;
+                wait = 14f + r.nextFloat() * 22f;
                 return;
             }
             float x = toRight ? -span + (w + span * 2) * k : w + span - (w + span * 2) * k;
-            float y = yBase - (float) Math.sin(k * Math.PI) * h * 0.05f + (float) Math.sin(gallop * 3f) * 3 * dp;
+            float y = yBase + (yEnd - yBase) * k - (float) Math.sin(k * Math.PI) * h * 0.05f
+                    + (float) Math.sin(gallop * 3f) * 3 * dp;
             // Trail of sparkles from the sleigh's back.
             if (r.nextFloat() < 0.8f) {
                 int i = dustNext++ % DUST;
@@ -449,6 +481,11 @@ final class Themes {
         FireworksView(Context c) {
             super(c);
             paint.setStrokeCap(Paint.Cap.ROUND);
+        }
+
+        @Override
+        long frameMs() {
+            return 40;
         }
 
         private void launch(int w, int h, float xFrac, int kind) {
@@ -663,6 +700,11 @@ final class Themes {
         private final int[] kind = new int[COUNT];   // -1 off, 0 coin, 1.. note colour + 1
         private float wait = 18f, shower = 0f, spawn, time;
 
+        @Override
+        void timerTick(float dt) {
+            wait -= dt;
+        }
+
         MoneyView(Context c) {
             super(c);
             text.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
@@ -673,11 +715,15 @@ final class Themes {
         @Override
         void frame(Canvas c, float dt, int w, int h) {
             time += dt;
+            boolean any = false;
+            for (int i = 0; i < COUNT; i++) if (kind[i] >= 0) { any = true; break; }
+            idle = shower <= 0 && !any;
             if (shower <= 0) {
-                wait -= dt;
+                if (!idle) wait -= dt;
                 if (wait <= 0) {
                     shower = 6f + r.nextFloat() * 3f;
                     wait = 35f + r.nextFloat() * 40f;
+                    idle = false;
                 }
             } else {
                 shower -= dt;
@@ -758,6 +804,7 @@ final class Themes {
         private final RadialGradient[] glows = new RadialGradient[LIGHTS.length];
         private final Path bow = new Path();
         private float[] needlesDark = new float[0], needlesLight = new float[0];
+        private android.graphics.Bitmap still;   // needles and bows, drawn once per size
         private float[] lx = new float[0], ly = new float[0];
         private float[] bx = new float[0], by = new float[0], bLen = new float[0];
         private float[] kx = new float[0], ky = new float[0];
@@ -809,7 +856,7 @@ final class Themes {
                         dst.add(x + ox + (float) Math.cos(a) * len);
                         dst.add(y + oy + (float) Math.sin(a) * len * 0.8f);
                     }
-                    if (i % 9 == 4) {
+                    if (i % 24 == 10) {
                         lxs.add(x + (r.nextFloat() - 0.5f) * 6 * dp);
                         lys.add(y + (r.nextFloat() - 0.2f) * 6 * dp);
                     }
@@ -829,6 +876,46 @@ final class Themes {
             bow.cubicTo(-9 * dp, -7 * dp, -11 * dp, 5 * dp, 0, 0);
             bow.cubicTo(9 * dp, -7 * dp, 11 * dp, 5 * dp, 0, 0);
             bow.close();
+            buildStill(w, h);
+        }
+
+        private void buildStill(int w, int h) {
+            if (still != null) still.recycle();
+            try {
+                still = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
+            } catch (Throwable t) {
+                still = null;
+                return;
+            }
+            Canvas c = new Canvas(still);
+            c.drawLines(needlesDark, dark);
+            c.drawLines(needlesLight, light);
+            for (int k = 0; k < kx.length; k++) {
+                c.save();
+                c.translate(kx[k], ky[k] + 3 * dp);
+                p.setColor(0xFFC62828);
+                c.drawPath(bow, p);
+                p.setColor(0xFF8E1B1B);
+                c.drawCircle(0, 0, 2.4f * dp, p);
+                c.drawLine(0, 0, -4 * dp, 10 * dp, p);
+                c.drawLine(0, 0, 4 * dp, 10 * dp, p);
+                c.restore();
+            }
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            super.onDetachedFromWindow();
+            if (still != null) {
+                still.recycle();
+                still = null;
+            }
+        }
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (still == null && getWidth() > 0 && needlesDark.length > 0) buildStill(getWidth(), getHeight());
         }
 
         private static float[] toArray(List<Float> l) {
@@ -847,10 +934,14 @@ final class Themes {
         }
 
         @Override
+        long frameMs() {
+            return 50;
+        }
+
+        @Override
         void frame(Canvas c, float dt, int w, int h) {
             time += dt;
-            c.drawLines(needlesDark, dark);
-            c.drawLines(needlesLight, light);
+            if (still != null) c.drawBitmap(still, 0, 0, null);
             // Baubles on a thin thread at the bottom of each swag.
             for (int s = 0; s < bx.length; s++) {
                 float sway = (float) Math.sin(time * 1.2f + s) * 3 * dp;
@@ -865,18 +956,6 @@ final class Themes {
                 c.drawCircle(cx, cy + 7 * dp, 7 * dp, p);
                 p.setColor(0x66FFFFFF);
                 c.drawCircle(cx - 2.4f * dp, cy + 4.6f * dp, 2 * dp, p);
-            }
-            // Red bows where the swags meet.
-            for (int k = 0; k < kx.length; k++) {
-                c.save();
-                c.translate(kx[k], ky[k] + 3 * dp);
-                p.setColor(0xFFC62828);
-                c.drawPath(bow, p);
-                p.setColor(0xFF8E1B1B);
-                c.drawCircle(0, 0, 2.4f * dp, p);
-                c.drawLine(0, 0, -4 * dp, 10 * dp, p);
-                c.drawLine(0, 0, 4 * dp, 10 * dp, p);
-                c.restore();
             }
             // Lights tucked into the garland.
             int mode = ((int) (time / 8f)) % 4;
@@ -921,6 +1000,11 @@ final class Themes {
         private final Random r = new Random();
         private float[] bx = new float[0], by = new float[0], spark = new float[0];
         private float time;
+
+        @Override
+        long frameMs() {
+            return 50;
+        }
 
         LightsView(Context c, int[] colors) {
             super(c);

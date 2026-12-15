@@ -394,7 +394,7 @@ public class SettingsActivity extends Activity {
         msgBg.setCornerRadius(u(11));
         msgBg.setColor(0xD8181A24);
         msgBg.setStroke(Math.max(1, u(1)), 0x338FD3FF);
-        msgView.setBackground(msgBg);
+        msgView.setBackground(settingsGlass(msgView, msgBg, u(11)));
         msgView.setPaddingRelative(u(14), u(6), u(14), u(6));
         LinearLayout.LayoutParams msgLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -411,7 +411,7 @@ public class SettingsActivity extends Activity {
         hintBg.setCornerRadius(u(12));
         hintBg.setColor(0xD916161F);
         hintBg.setStroke(Math.max(1, u(1)), 0x26FFFFFF);
-        hintView.setBackground(hintBg);
+        hintView.setBackground(settingsGlass(hintView, hintBg, u(12)));
         hintView.setPaddingRelative(u(14), u(7), u(14), u(7));
         LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -573,14 +573,14 @@ public class SettingsActivity extends Activity {
             GradientDrawable pillBg = new GradientDrawable();
             pillBg.setCornerRadius(u(12));
             pillBg.setColor(Color.TRANSPARENT);
-            row.setBackground(pillBg);
+            row.setBackground(settingsGlass(row, pillBg, u(12)));
 
             // Squircle icon container matching the dock app icon shape (.ssec i)
             FrameLayout iconBox = new FrameLayout(this);
             GradientDrawable iconBg = new GradientDrawable();
             iconBg.setCornerRadius(iconRad);
             iconBg.setColor(0x1AFFFFFF);
-            iconBox.setBackground(iconBg);
+            iconBox.setBackground(settingsGlass(iconBox, iconBg, iconRad));
 
             int iconGlyphSz = u(15);
             ImageView iconIv = new ImageView(this);
@@ -1122,7 +1122,7 @@ public class SettingsActivity extends Activity {
                     refreshAll();
                 });
         choiceRow(tr("Liquid Glass in Settings", null),
-                tr("Rows of Settings in glass too; the depth follows Refraction at the edges", null),
+                tr("Sidebar, rows and bars of Settings in glass; the depth follows Refraction at the edges", null),
                 gp.getBoolean(PREF_GLASS_SETTINGS, false),
                 () -> {
                     gp.edit().putBoolean(PREF_GLASS_SETTINGS, !gp.getBoolean(PREF_GLASS_SETTINGS, false)).apply();
@@ -6373,8 +6373,12 @@ public class SettingsActivity extends Activity {
      * in Look and scenes (Off = a flat frosted row). Otherwise just the plain rounded fill.
      */
     private android.graphics.drawable.Drawable settingsGlass(View host, GradientDrawable bg) {
+        return settingsGlass(host, bg, u(13));
+    }
+
+    private android.graphics.drawable.Drawable settingsGlass(View host, GradientDrawable bg, float radius) {
         if (!getSharedPreferences("settings", MODE_PRIVATE).getBoolean(PREF_GLASS_SETTINGS, false)) return bg;
-        MainActivity.LiquidGlass g = new MainActivity.LiquidGlass(u(13), 0x1F000000,
+        MainActivity.LiquidGlass g = new MainActivity.LiquidGlass(radius, 0x1F000000,
                 () -> sCachedBackdropBmp, Ui.screen(this).x, Ui.screen(this).y, Ui.unit(this)).adaptive();
         g.lens = u(5);
         g.rimStrength = 0.45f;
