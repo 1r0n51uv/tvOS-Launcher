@@ -1038,6 +1038,7 @@ public final class HomeDashboard {
         public boolean isFinished = false;
         public boolean isFav = false;
         public String leagueName = "";
+        public String leagueCode = "";
         public long startEpochMs = 0L;
     }
 
@@ -1461,6 +1462,7 @@ public final class HomeDashboard {
                 if (competitors == null || competitors.length() < 2) continue;
 
                 MatchItem item = new MatchItem();
+                item.leagueCode = fallbackLeague == null ? "" : fallbackLeague;
                 item.id = ev.optString("id", "");
                 JSONObject evLeague = ev.optJSONObject("league");
                 if (evLeague != null) {
@@ -2010,9 +2012,23 @@ public final class HomeDashboard {
         final Runnable bindMatches = new Runnable() {
             @Override
             public void run() {
-                // Upcoming and live only (live, then favourites, then by kick-off); the dialog lists the rest.
+                // Upcoming and live only: first the favourite teams' matches (any enabled competition), then
+                // the picked competition's (Settings or the dialog), live ones first within each group.
+                String pickedLg = getSelectedLeague(host);
                 List<MatchItem> list = new ArrayList<MatchItem>();
-                for (MatchItem m0 : getCachedMatches(host)) if (!m0.isFinished) list.add(m0);
+                for (MatchItem m0 : getCachedMatches(host)) {
+                    if (m0.isFinished) continue;
+                    if (m0.isFav || "all".equals(pickedLg) || m0.leagueCode.isEmpty()
+                            || pickedLg.equals(m0.leagueCode)) list.add(m0);
+                }
+                Collections.sort(list, new Comparator<MatchItem>() {
+                    @Override
+                    public int compare(MatchItem a, MatchItem b) {
+                        if (a.isFav != b.isFav) return a.isFav ? -1 : 1;
+                        if (a.isLive != b.isLive) return a.isLive ? -1 : 1;
+                        return Long.compare(a.startEpochMs, b.startEpochMs);
+                    }
+                });
                 if (list.isEmpty()) {
                     String emptySig = fetchedOnce[0] ? "EMPTY_DONE" : "EMPTY";
                     if (emptySig.equals(lastMatchSig[0]) && matchRows.getChildCount() > 0) return;
@@ -3882,6 +3898,7 @@ public final class HomeDashboard {
                     getSelectedLeague(host), id -> {
                         if (id.equals(getSelectedLeague(host))) return;
                         setSelectedLeague(host, id);
+                        if (onUpdated != null) onUpdated.run();
                         leagueBtn.setText(footballLeagueLabel(host));
                         loadRef[0].run();
                     });
@@ -4024,7 +4041,7 @@ public final class HomeDashboard {
                 fetchFootballMatchesFor(host, true, lg, "all".equals(lg), matches -> {
                     if (myGen != gen[0] || !d.isShowing()) return;
                     shown[0] = matches;
-                    if ("all".equals(getSelectedLeague(host)) && onUpdated != null) onUpdated.run();
+                    if (onUpdated != null) onUpdated.run();
                     render.run();
                 });
             }

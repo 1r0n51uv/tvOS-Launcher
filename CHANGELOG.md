@@ -2,6 +2,12 @@
 
 Novità del fork italiano, la più recente in alto. Il workflow Release pubblica come note della release la sezione `## [VERSIONE]` della versione; l'app la mostra in Impostazioni → Aggiornamenti → Mostra le novità. Le note di upstream sono nelle sue [release](https://github.com/techgenius1/tvOS-Launcher/releases).
 
+## [2.5.2]
+
+Del fork:
+
+- Calcio, widget: restano fisse le prossime partite delle squadre preferite (di tutti i campionati attivi), poi quelle del campionato scelto, dalle Impostazioni o dal popup del widget. Prima le partite live, poi per orario.
+
 ## [2.5.1]
 
 Del fork:
