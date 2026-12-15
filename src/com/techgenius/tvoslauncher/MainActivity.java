@@ -253,7 +253,7 @@ public class MainActivity extends Activity {
         }
         wallpaperVideo.setSource(f);
         if (resumed) wallpaperVideo.resume();
-        if (sceneHome != null) sceneHome.sceneView.setVideoMode(scenes && f != null);
+        if (sceneHome != null) sceneHome.sceneView.setVideoMode(scenes && f != null && wallpaperVideo.isRendering());
     }
     Themes.Layer themeLayer;
 
@@ -772,6 +772,12 @@ public class MainActivity extends Activity {
 
         // Fork: animated Reddit wallpaper, a muted loop under the clock and the dock.
         wallpaperVideo = new WallpaperVideo(this);
+        wallpaperVideo.onStateChange = () -> {
+            // The scene stops painting its own wallpaper only while the video is really on screen.
+            if (sceneHome != null) {
+                sceneHome.sceneView.setVideoMode(Scenes.isScenesLook(this) && wallpaperVideo.isRendering());
+            }
+        };
         root.addView(wallpaperVideo, match());
 
         sceneHome = new SceneHome(this);

@@ -2,6 +2,12 @@
 
 Novità del fork italiano, la più recente in alto. Il workflow Release pubblica come note della release la sezione `## [VERSIONE]` della versione; l'app la mostra in Impostazioni → Aggiornamenti → Mostra le novità. Le note di upstream sono nelle sue [release](https://github.com/techgenius1/tvOS-Launcher/releases).
 
+## [2.5.10]
+
+Del fork:
+
+- Sfondi animati di Reddit: corretto lo schermo nero. Il video non partiva perché la sua superficie non veniva mai creata; ora parte, e lo sfondo fisso resta finché il video non è davvero a schermo (se il video non parte si vede l'immagine).
+
 ## [2.5.9]
 
 Del fork:

@@ -30,7 +30,23 @@ final class WallpaperVideo extends TextureView implements TextureView.SurfaceTex
         setOpaque(true);
         setFocusable(false);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        setVisibility(View.INVISIBLE);
+        // Never INVISIBLE/GONE: a TextureView that is not drawn never gets its surface. Nearly
+        // transparent until the first frame is on screen.
+        setAlpha(0.01f);
+    }
+
+    /** Called when the video starts or stops showing, so Home can stop painting the still behind it. */
+    Runnable onStateChange;
+
+    boolean isRendering() {
+        return rendering;
+    }
+
+    private void hide() {
+        boolean was = rendering;
+        rendering = false;
+        setAlpha(0.01f);
+        if (was && onStateChange != null) onStateChange.run();
     }
 
     /** What to play: a file, or null for none. Starts only when {@link #resume()} has been called. */
@@ -40,7 +56,7 @@ final class WallpaperVideo extends TextureView implements TextureView.SurfaceTex
         lastMod = f != null ? f.lastModified() : 0L;
         if (f == null) {
             stopPlayer();
-            setVisibility(View.INVISIBLE);
+            hide();
             return;
         }
         if (same && player != null) return;
@@ -66,7 +82,7 @@ final class WallpaperVideo extends TextureView implements TextureView.SurfaceTex
     void pause() {
         wantPlay = false;
         stopPlayer();
-        setVisibility(View.INVISIBLE);
+        hide();
     }
 
     private void startPlayer() {
@@ -84,15 +100,17 @@ final class WallpaperVideo extends TextureView implements TextureView.SurfaceTex
                 applyCrop();
             });
             mp.setOnInfoListener((m, what, extra) -> {
-                if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
+                if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START && player == m) {
                     rendering = true;
-                    setVisibility(View.VISIBLE);
+                    setAlpha(1f);
+                    if (onStateChange != null) onStateChange.run();
                 }
                 return false;
             });
             mp.setOnErrorListener((m, what, extra) -> {
+                android.util.Log.w("tvOSWallVideo", "player error " + what + "/" + extra);
                 stopPlayer();
-                setVisibility(View.INVISIBLE);
+                hide();
                 return true;
             });
             mp.setOnPreparedListener(m -> {
@@ -104,14 +122,15 @@ final class WallpaperVideo extends TextureView implements TextureView.SurfaceTex
             player = mp;
             mp.prepareAsync();
         } catch (Throwable t) {
+            android.util.Log.w("tvOSWallVideo", "start failed: " + t);
             stopPlayer();
+            hide();
         }
     }
 
     private void stopPlayer() {
         MediaPlayer mp = player;
         player = null;
-        rendering = false;
         if (mp != null) {
             try {
                 mp.setOnErrorListener(null);
