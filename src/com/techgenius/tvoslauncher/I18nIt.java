@@ -102,6 +102,7 @@ final class I18nIt {
         it("Light (720p)", "Leggero (720p)");
         it("Full (1080p)", "Pieno (1080p)");
         it("Animated Reddit wallpapers", "Sfondi animati di Reddit");
+        it("ANIMATED WALLPAPERS", "SFONDI ANIMATI");
         it("Plays the short videos of the subreddits behind the clock", "Riproduce i brevi video dei subreddit dietro l'orologio");
         it("Liquid Glass in Settings", "Liquid Glass nelle Impostazioni");
         it("Sidebar, rows and bars of Settings in glass; the depth follows Refraction at the edges", "Barra laterale, righe e barre delle Impostazioni in vetro; la profondità segue la Rifrazione sui bordi");
