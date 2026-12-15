@@ -11,7 +11,6 @@ import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewParent;
 import android.widget.FrameLayout;
 
 import java.util.ArrayList;
@@ -21,8 +20,8 @@ import java.util.Random;
 
 /**
  * Seasonal themes for Home, ported from the Mi TV launcher in debloated-tv and grown in the fork.
- * Christmas: lights along the top that change pattern, snowflakes of several shapes, snow settled
- * on the widgets and the app tiles, and now and then Santa's sleigh crossing the sky. New Year:
+ * Christmas: a fir garland along the top with baubles, bows and coloured lights that change
+ * pattern, snowflakes of several shapes, and now and then Santa's sleigh crossing the sky. New Year:
  * gold lights, fireworks of several kinds and, now and then, a shower of banknotes and coins.
  * A theme switches itself on between two dates; Settings can also pin one, or none.
  */
@@ -73,11 +72,6 @@ final class Themes {
         return new Layer(c, NEW_YEAR.equals(theme));
     }
 
-    /** Home tells the layer which views snow settles on (widgets and app tiles), fresh each time. */
-    interface Targets {
-        void collect(List<View> out);
-    }
-
     /** One view drawn every frame while Home is in front. */
     abstract static class Anim extends View {
         final float dp;
@@ -109,12 +103,11 @@ final class Themes {
     }
 
     /**
-     * Christmas: snow caps on widgets/apps, falling flakes, Santa, lights. New Year: fireworks, money,
+     * Christmas: falling flakes, Santa, the garland. New Year: fireworks, money,
      * gold lights. Only drawn while Home is in front.
      */
     static final class Layer extends FrameLayout {
         private final List<Anim> anims = new ArrayList<Anim>();
-        private SnowCapsView caps;
 
         Layer(Context c, boolean newYear) {
             super(c);
@@ -127,21 +120,15 @@ final class Themes {
                 add(new MoneyView(c), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.NO_GRAVITY);
                 add(new LightsView(c, GOLD_COLORS), Math.round(52 * dp), Gravity.TOP);
             } else {
-                caps = new SnowCapsView(c);
-                add(caps, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.NO_GRAVITY);
                 add(new SantaView(c), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.NO_GRAVITY);
                 add(new SnowView(c), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.NO_GRAVITY);
-                add(new LightsView(c, XMAS_COLORS), Math.round(52 * dp), Gravity.TOP);
+                add(new GarlandView(c), Math.round(70 * dp), Gravity.TOP);
             }
         }
 
         private void add(Anim v, int height, int gravity) {
             anims.add(v);
             addView(v, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height, gravity));
-        }
-
-        void setTargets(Targets t) {
-            if (caps != null) caps.targets = t;
         }
 
         void setRunning(boolean on) {
@@ -231,135 +218,6 @@ final class Themes {
                 }
                 c.restore();
             }
-        }
-    }
-
-    /**
-     * Snow settled on top of the widgets and the app tiles, each with its own shape: a soft mound,
-     * a lumpy ridge, a thin layer with icicles, a drift piled in one corner.
-     */
-    static final class SnowCapsView extends Anim {
-        Targets targets;
-        private final List<View> views = new ArrayList<View>();
-        private final int[] myLoc = new int[2], loc = new int[2];
-        private final Paint snow = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint shade = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint ice = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path path = new Path();
-
-        SnowCapsView(Context c) {
-            super(c);
-            snow.setColor(0xFFF7FAFF);
-            shade.setColor(0xFFC9D6EA);
-            ice.setColor(0xCCE6F2FF);
-        }
-
-        private static float alphaOf(View v) {
-            float a = 1f;
-            for (View cur = v; cur != null; ) {
-                if (cur.getVisibility() != View.VISIBLE) return 0f;
-                a *= cur.getAlpha();
-                ViewParent p = cur.getParent();
-                cur = p instanceof View ? (View) p : null;
-            }
-            return a;
-        }
-
-        @Override
-        void frame(Canvas c, float dt, int w, int h) {
-            if (targets == null) return;
-            views.clear();
-            targets.collect(views);
-            getLocationInWindow(myLoc);
-            for (View v : views) {
-                if (v == null || !v.isAttachedToWindow() || !v.isShown()) continue;
-                float a = alphaOf(v);
-                if (a < 0.05f) continue;
-                v.getLocationInWindow(loc);
-                float vw = v.getWidth() * v.getScaleX(), vh = v.getHeight() * v.getScaleY();
-                if (vw < 8 * dp || vh < 8 * dp) continue;
-                float x = loc[0] - myLoc[0], y = loc[1] - myLoc[1];
-                if (x + vw < 0 || x > w || y + vh < 0 || y > h) continue;
-                drawCap(c, x, y, vw, vh, System.identityHashCode(v), a);
-            }
-        }
-
-        private void drawCap(Canvas c, float x, float y, float w, float h, int seed, float alpha) {
-            int kind = (seed >>> 3) % 4;
-            float inset = Math.min(w, h) * 0.16f;                 // follows the rounded corners
-            float th = Math.min(Math.max(w * 0.07f, 5 * dp), 15 * dp);
-            int a = Math.round(255 * alpha);
-            snow.setAlpha(a);
-            shade.setAlpha(Math.round(200 * alpha));
-            ice.setAlpha(Math.round(200 * alpha));
-            float l = x + inset * 0.35f, r = x + w - inset * 0.35f, top = y + 1.5f * dp;
-            path.reset();
-            switch (kind) {
-                case 0: { // soft mound with two drips over the edge
-                    path.moveTo(l, top + th * 0.2f);
-                    path.cubicTo(l + w * 0.1f, top - th * 1.1f, r - w * 0.1f, top - th * 1.1f, r, top + th * 0.2f);
-                    path.lineTo(r - w * 0.18f, top + th * 0.25f);
-                    path.quadTo(r - w * 0.21f, top + th * 1.2f, r - w * 0.24f, top + th * 0.25f);
-                    path.lineTo(l + w * 0.32f, top + th * 0.25f);
-                    path.quadTo(l + w * 0.29f, top + th * 0.95f, l + w * 0.26f, top + th * 0.25f);
-                    path.close();
-                    break;
-                }
-                case 1: { // lumpy ridge
-                    int bumps = Math.max(3, Math.round(w / (28 * dp)));
-                    float bw = (r - l) / bumps;
-                    path.moveTo(l, top + th * 0.25f);
-                    for (int i = 0; i < bumps; i++) {
-                        float hh = th * (0.6f + 0.5f * (((seed >> i) & 3) / 3f));
-                        path.quadTo(l + bw * (i + 0.5f), top - hh * 1.3f, l + bw * (i + 1), top + th * 0.1f);
-                    }
-                    path.lineTo(r, top + th * 0.3f);
-                    path.lineTo(l, top + th * 0.3f);
-                    path.close();
-                    break;
-                }
-                case 2: { // thin layer with icicles
-                    path.moveTo(l, top + th * 0.2f);
-                    path.quadTo((l + r) / 2f, top - th * 0.6f, r, top + th * 0.2f);
-                    path.lineTo(r, top + th * 0.35f);
-                    path.lineTo(l, top + th * 0.35f);
-                    path.close();
-                    int n = Math.max(3, Math.round(w / (22 * dp)));
-                    float step = (r - l) / (n + 1);
-                    for (int i = 1; i <= n; i++) {
-                        float ix = l + step * i, len = th * (0.7f + 0.9f * (((seed >> (i + 2)) & 3) / 3f));
-                        Path icicle = new Path();
-                        icicle.moveTo(ix - 2.2f * dp, top + th * 0.3f);
-                        icicle.lineTo(ix + 2.2f * dp, top + th * 0.3f);
-                        icicle.lineTo(ix, top + th * 0.3f + len);
-                        icicle.close();
-                        c.drawPath(icicle, ice);
-                    }
-                    break;
-                }
-                default: { // drift piled on one side
-                    boolean left = ((seed >> 7) & 1) == 0;
-                    float hi = th * 1.6f;
-                    if (left) {
-                        path.moveTo(l, top + th * 0.3f);
-                        path.cubicTo(l, top - hi, l + w * 0.35f, top - hi * 0.6f, l + w * 0.7f, top + th * 0.1f);
-                        path.lineTo(r, top + th * 0.2f);
-                        path.lineTo(r, top + th * 0.3f);
-                    } else {
-                        path.moveTo(r, top + th * 0.3f);
-                        path.cubicTo(r, top - hi, r - w * 0.35f, top - hi * 0.6f, r - w * 0.7f, top + th * 0.1f);
-                        path.lineTo(l, top + th * 0.2f);
-                        path.lineTo(l, top + th * 0.3f);
-                    }
-                    path.close();
-                    break;
-                }
-            }
-            c.save();
-            c.translate(0, 1.2f * dp);
-            c.drawPath(path, shade);                              // a bluish underside for depth
-            c.restore();
-            c.drawPath(path, snow);
         }
     }
 
@@ -880,6 +738,159 @@ final class Themes {
                     text.setTextSize(8.5f * dp);
                     c.drawText(NOTE_VALUES[kind[i] - 1] + "€", hw * 0.3f, 3 * dp, text);
                 }
+                c.restore();
+            }
+        }
+    }
+
+    /**
+     * Christmas garland hanging in swags along the top: fir needles in two greens, small coloured
+     * lights in it that change pattern, red and gold baubles at the low points, red bows where the
+     * swags meet. Geometry is built once per size; a frame is a few batched line draws.
+     */
+    static final class GarlandView extends Anim {
+        private static final int[] LIGHTS = {0xFFFF3B30, 0xFFFFCC00, 0xFF34C759, 0xFF0A84FF, 0xFFFF6FB5};
+        private static final int[] BAUBLES = {0xFFD62828, 0xFFE9B949, 0xFFC0C6D0, 0xFF1F7A4D};
+        private final Paint dark = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint light = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint halo = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RadialGradient[] glows = new RadialGradient[LIGHTS.length];
+        private final Path bow = new Path();
+        private float[] needlesDark = new float[0], needlesLight = new float[0];
+        private float[] lx = new float[0], ly = new float[0];
+        private float[] bx = new float[0], by = new float[0], bLen = new float[0];
+        private float[] kx = new float[0], ky = new float[0];
+        private float time;
+
+        GarlandView(Context c) {
+            super(c);
+            dark.setColor(0xFF1B5E20);
+            dark.setStrokeWidth(1.6f * dp);
+            dark.setStrokeCap(Paint.Cap.ROUND);
+            light.setColor(0xFF43A047);
+            light.setStrokeWidth(1.2f * dp);
+            light.setStrokeCap(Paint.Cap.ROUND);
+            for (int i = 0; i < LIGHTS.length; i++) {
+                glows[i] = new RadialGradient(0, 0, 11 * dp, (LIGHTS[i] & 0xFFFFFF) | 0xAA000000,
+                        LIGHTS[i] & 0xFFFFFF, Shader.TileMode.CLAMP);
+            }
+        }
+
+        @Override
+        protected void onSizeChanged(int w, int h, int ow, int oh) {
+            Random r = new Random(11);
+            int swags = Math.max(1, Math.round(w / (230 * dp)));
+            float width = (float) w / swags, sag = 20 * dp, top = 4 * dp;
+            int samples = Math.max(40, Math.round(width / (2.2f * dp)));
+            List<Float> dk = new ArrayList<Float>(), lt = new ArrayList<Float>();
+            List<Float> lxs = new ArrayList<Float>(), lys = new ArrayList<Float>();
+            bx = new float[swags];
+            by = new float[swags];
+            bLen = new float[swags];
+            kx = new float[swags + 1];
+            ky = new float[swags + 1];
+            for (int s = 0; s < swags; s++) {
+                float x0 = s * width;
+                kx[s] = x0;
+                ky[s] = top;
+                for (int i = 0; i <= samples; i++) {
+                    float t = i / (float) samples;
+                    float x = x0 + width * t, y = top + sag * 4f * t * (1 - t);
+                    // Tufts of needles around the rope, thicker at the bottom of the swag.
+                    int n = 3;
+                    for (int k = 0; k < n; k++) {
+                        double a = r.nextFloat() * Math.PI * 2;
+                        float len = (5f + r.nextFloat() * 5f) * dp;
+                        float ox = (r.nextFloat() - 0.5f) * 4 * dp, oy = (r.nextFloat() - 0.5f) * 4 * dp;
+                        List<Float> dst = r.nextInt(3) == 0 ? lt : dk;
+                        dst.add(x + ox);
+                        dst.add(y + oy);
+                        dst.add(x + ox + (float) Math.cos(a) * len);
+                        dst.add(y + oy + (float) Math.sin(a) * len * 0.8f);
+                    }
+                    if (i % 9 == 4) {
+                        lxs.add(x + (r.nextFloat() - 0.5f) * 6 * dp);
+                        lys.add(y + (r.nextFloat() - 0.2f) * 6 * dp);
+                    }
+                }
+                bx[s] = x0 + width * 0.5f;
+                by[s] = top + sag + 4 * dp;
+                bLen[s] = (8 + r.nextFloat() * 10) * dp;
+            }
+            kx[swags] = w;
+            ky[swags] = top;
+            needlesDark = toArray(dk);
+            needlesLight = toArray(lt);
+            lx = toArray(lxs);
+            ly = toArray(lys);
+            bow.reset();
+            bow.moveTo(0, 0);
+            bow.cubicTo(-9 * dp, -7 * dp, -11 * dp, 5 * dp, 0, 0);
+            bow.cubicTo(9 * dp, -7 * dp, 11 * dp, 5 * dp, 0, 0);
+            bow.close();
+        }
+
+        private static float[] toArray(List<Float> l) {
+            float[] a = new float[l.size()];
+            for (int i = 0; i < a.length; i++) a[i] = l.get(i);
+            return a;
+        }
+
+        private float level(int mode, int i) {
+            switch (mode) {
+                case 1: return (i + (int) (time * 5f)) % 3 == 0 ? 1f : 0.2f;                 // chase
+                case 2: return ((i % 2 == 0) == (((int) (time * 1.4f)) % 2 == 0)) ? 1f : 0.15f;  // alternate
+                case 3: return 0.25f + 0.75f * (0.5f + 0.5f * (float) Math.sin(time * 2f)); // breathe
+                default: return 0.55f + 0.45f * (float) Math.sin(time * 2.6f + i * 2.1f);  // twinkle
+            }
+        }
+
+        @Override
+        void frame(Canvas c, float dt, int w, int h) {
+            time += dt;
+            c.drawLines(needlesDark, dark);
+            c.drawLines(needlesLight, light);
+            // Baubles on a thin thread at the bottom of each swag.
+            for (int s = 0; s < bx.length; s++) {
+                float sway = (float) Math.sin(time * 1.2f + s) * 3 * dp;
+                float cx = bx[s] + sway, cy = by[s] + bLen[s];
+                p.setColor(0x99D4AF37);
+                p.setStrokeWidth(0.8f * dp);
+                c.drawLine(bx[s], by[s], cx, cy, p);
+                int col = BAUBLES[s % BAUBLES.length];
+                p.setColor(0xFFB8860B);
+                c.drawRect(cx - 2 * dp, cy - 1 * dp, cx + 2 * dp, cy + 2 * dp, p);
+                p.setColor(col);
+                c.drawCircle(cx, cy + 7 * dp, 7 * dp, p);
+                p.setColor(0x66FFFFFF);
+                c.drawCircle(cx - 2.4f * dp, cy + 4.6f * dp, 2 * dp, p);
+            }
+            // Red bows where the swags meet.
+            for (int k = 0; k < kx.length; k++) {
+                c.save();
+                c.translate(kx[k], ky[k] + 3 * dp);
+                p.setColor(0xFFC62828);
+                c.drawPath(bow, p);
+                p.setColor(0xFF8E1B1B);
+                c.drawCircle(0, 0, 2.4f * dp, p);
+                c.drawLine(0, 0, -4 * dp, 10 * dp, p);
+                c.drawLine(0, 0, 4 * dp, 10 * dp, p);
+                c.restore();
+            }
+            // Lights tucked into the garland.
+            int mode = ((int) (time / 8f)) % 4;
+            for (int i = 0; i < lx.length; i++) {
+                int ci = i % LIGHTS.length;
+                float b = level(mode, i);
+                c.save();
+                c.translate(lx[i], ly[i]);
+                halo.setShader(glows[ci]);
+                halo.setAlpha(Math.round(230 * b));
+                c.drawCircle(0, 0, 11 * dp, halo);
+                p.setColor(LIGHTS[ci]);
+                p.setAlpha(Math.round(120 + 135 * b));
+                c.drawCircle(0, 0, 2.6f * dp, p);
                 c.restore();
             }
         }
