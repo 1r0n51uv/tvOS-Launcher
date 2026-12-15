@@ -72,6 +72,7 @@ public final class HomeDashboard {
     private static final String PREF = "home_dashboard_prefs";
     private static final String KEY_ENABLED = "dashboard_enabled";
     private static final String KEY_SHOW_WHEN_NO_CW = "show_when_no_cw";
+    private static final String KEY_W_BIBLE = "widget_bible";
     private static final String KEY_W_PRAYER = "widget_prayer";
     private static final String KEY_W_SOURCES = "widget_sources";
     private static final String KEY_SOURCES_FIRST = "widget_sources_first_v1";
@@ -88,6 +89,7 @@ public final class HomeDashboard {
     private static final String KEY_WIDGET_ORDER = "widget_order";
     private static final String KEY_ALL_DEFAULT_V2 = "widgets_all_default_v2";
 
+    public static final String WIDGET_BIBLE = "bible";
     public static final String WIDGET_PRAYER = "prayer";
     public static final String WIDGET_SOURCES = "sources";
     public static final String WIDGET_FOOTBALL = "football";
@@ -209,7 +211,6 @@ public final class HomeDashboard {
         {"UA", "\uD83C\uDDFA\uD83C\uDDE6  Україна (Ukraine)", "uk", "UA:uk"},
         {"PL", "\uD83C\uDDF5\uD83C\uDDF1  Polska (Poland)", "pl", "PL:pl"},
         {"SE", "\uD83C\uDDF8\uD83C\uDDEA  Sverige (Sweden)", "sv", "SE:sv"}
-
     };
 
     private static final ExecutorService EXEC = Ui.newIdlePool(3, 20L, "dash-io");
@@ -223,6 +224,8 @@ public final class HomeDashboard {
         if (!sp.getBoolean(KEY_ALL_DEFAULT_V2, false)) {
             sp.edit()
                     .putBoolean(KEY_ALL_DEFAULT_V2, true)
+                    .putBoolean(KEY_W_BIBLE, false)
+                    .putBoolean(KEY_W_PRAYER, false)
                     .putBoolean(KEY_W_CRICKET, true)
                     .putBoolean(KEY_W_NEWS, true)
                     .putBoolean(KEY_W_TOP_MEDIA, true)
@@ -255,8 +258,16 @@ public final class HomeDashboard {
         prefs(c).edit().putBoolean(KEY_W_SOURCES, en).apply();
     }
 
+    public static boolean isWidgetBibleEnabled(Context c) {
+        return prefs(c).getBoolean(KEY_W_BIBLE, false);
+    }
+
+    public static void setWidgetBibleEnabled(Context c, boolean en) {
+        prefs(c).edit().putBoolean(KEY_W_BIBLE, en).apply();
+    }
+
     public static boolean isWidgetPrayerEnabled(Context c) {
-        return prefs(c).getBoolean(KEY_W_PRAYER, true);
+        return prefs(c).getBoolean(KEY_W_PRAYER, false);
     }
 
     public static void setWidgetPrayerEnabled(Context c, boolean en) {
@@ -394,6 +405,7 @@ public final class HomeDashboard {
 
     public static boolean isWidgetEnabledById(Context c, String id) {
         if (WIDGET_SOURCES.equals(id)) return isWidgetSourcesEnabled(c);
+        else if (WIDGET_BIBLE.equals(id)) return isWidgetBibleEnabled(c);
         if (WIDGET_PRAYER.equals(id)) return isWidgetPrayerEnabled(c);
         if (WIDGET_FOOTBALL.equals(id)) return isWidgetFootballEnabled(c);
         if (WIDGET_RELEASES.equals(id)) return isWidgetReleasesEnabled(c);
@@ -410,6 +422,7 @@ public final class HomeDashboard {
 
     public static void setWidgetEnabledById(Context c, String id, boolean en) {
         if (WIDGET_SOURCES.equals(id)) setWidgetSourcesEnabled(c, en);
+        else if (WIDGET_BIBLE.equals(id)) setWidgetBibleEnabled(c, en);
         else if (WIDGET_PRAYER.equals(id)) setWidgetPrayerEnabled(c, en);
         else if (WIDGET_FOOTBALL.equals(id)) setWidgetFootballEnabled(c, en);
         else if (WIDGET_RELEASES.equals(id)) setWidgetReleasesEnabled(c, en);
@@ -425,6 +438,7 @@ public final class HomeDashboard {
 
     public static String getWidgetTitleById(Context c, String id) {
         if (WIDGET_SOURCES.equals(id)) return I18n.t(c, "dash_sources");
+        else if (WIDGET_BIBLE.equals(id)) return I18n.resourceString(c, R.string.widget_bible_title);
         if (WIDGET_PRAYER.equals(id)) return I18n.resourceString(c, R.string.text_dash_prayer_times);
         if (WIDGET_FOOTBALL.equals(id)) return I18n.resourceString(c, R.string.text_dash_football);
         if (WIDGET_RELEASES.equals(id)) return I18n.resourceString(c, R.string.text_dash_latest_releases);
@@ -441,6 +455,7 @@ public final class HomeDashboard {
 
     public static String getWidgetEmojiById(String id) {
         if (WIDGET_SOURCES.equals(id)) return "🎮  ";
+        else if (WIDGET_BIBLE.equals(id)) return "\uD83D\uDCD6  ";
         if (WIDGET_PRAYER.equals(id)) return "🕌  ";
         if (WIDGET_FOOTBALL.equals(id)) return "⚽  ";
         if (WIDGET_RELEASES.equals(id)) return "🎬  ";
@@ -1036,6 +1051,22 @@ public final class HomeDashboard {
             };
     private static final java.util.WeakHashMap<View, Runnable> sCardRefreshers = new java.util.WeakHashMap<View, Runnable>();
 
+    static void registerCardRefresher(final View card, final Runnable refresher) {
+        if (card == null || refresher == null) return;
+        sCardRefreshers.put(card, refresher);
+        card.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(View v) {
+                sCardRefreshers.put(card, refresher);
+            }
+
+            @Override
+            public void onViewDetachedFromWindow(View v) {
+                sCardRefreshers.remove(card);
+            }
+        });
+    }
+
     public static void refreshCardsInPlace(List<View> cards) {
         if (cards == null) return;
         for (int i = 0; i < cards.size(); i++) {
@@ -1048,6 +1079,14 @@ public final class HomeDashboard {
 
     public static void clearImageCaches() {
         sLogoCache.evictAll();
+        for (java.util.Iterator<java.util.Map.Entry<View, Runnable>> it = sCardRefreshers.entrySet().iterator(); it.hasNext(); ) {
+            View v = it.next().getKey();
+            if (v == null || !v.isAttachedToWindow()) it.remove();
+        }
+        for (java.util.Iterator<java.util.Map.Entry<View, Runnable>> it = sCleanupWidgetRefreshers.entrySet().iterator(); it.hasNext(); ) {
+            View v = it.next().getKey();
+            if (v == null || !v.isAttachedToWindow()) it.remove();
+        }
     }
 
     public static void loadLogoAsync(final String url, final int sizePx, final ImageView target) {
@@ -1686,6 +1725,7 @@ public final class HomeDashboard {
     private static View createWidgetCardById(MainActivity host, String id, NavBridge nav) {
         View card = null;
         if (WIDGET_SOURCES.equals(id)) card = createSourcesWidgetCard(host);
+        else if (WIDGET_BIBLE.equals(id)) card = BibleVerseWidget.createBibleWidgetCard(host);
         else if (WIDGET_PRAYER.equals(id)) card = createPrayerWidgetCard(host);
         else if (WIDGET_FOOTBALL.equals(id)) card = createFootballWidgetCard(host);
         else if (WIDGET_RELEASES.equals(id)) card = createReleasesWidgetCard(host);
@@ -1909,7 +1949,7 @@ public final class HomeDashboard {
                 bindUi.run();
             }
         });
-        sCardRefreshers.put(card, () -> {
+        registerCardRefresher(card, () -> {
             bindUi.run();
             fetchPrayerTimes(host, false, data -> bindUi.run());
         });
@@ -2071,7 +2111,7 @@ public final class HomeDashboard {
                 bindMatches.run();
             }
         });
-        sCardRefreshers.put(card, () -> fetchFootballMatches(host, false, matches -> {
+        registerCardRefresher(card, () -> fetchFootballMatches(host, false, matches -> {
             fetchedOnce[0] = true;
             bindMatches.run();
         }));
@@ -2222,7 +2262,7 @@ public final class HomeDashboard {
                 bindItem.run();
             }
         });
-        sCardRefreshers.put(card, () -> fetchLatestReleases(host, false, fresh -> {
+        registerCardRefresher(card, () -> fetchLatestReleases(host, false, fresh -> {
             if (fresh != null && !fresh.isEmpty()) {
                 itemsRef.clear();
                 itemsRef.addAll(fresh);
@@ -2408,7 +2448,7 @@ public final class HomeDashboard {
         };
 
         bindWeather.run();
-        sCardRefreshers.put(card, bindWeather);
+        registerCardRefresher(card, bindWeather);
         card.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -2624,7 +2664,7 @@ public final class HomeDashboard {
 
         bindUi.run();
         fetchCricketMatches(host, false, bindUi);
-        sCardRefreshers.put(card, () -> fetchCricketMatches(host, false, bindUi));
+        registerCardRefresher(card, () -> fetchCricketMatches(host, false, bindUi));
         card.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -3046,6 +3086,7 @@ public final class HomeDashboard {
 
     public static String getEffectiveNewsCountry(Context c) {
         if (isNewsCountryAuto(c)) {
+            if (I18n.LANG_VI.equals(I18n.getLang(c))) return "VN";
             return defaultCountryForUiLang(c);
         }
         return prefs(c).getString(KEY_NEWS_COUNTRY, "US").trim().toUpperCase(Locale.US);
@@ -3302,7 +3343,7 @@ public final class HomeDashboard {
         loadCachedNewsIfNeeded(host);
         bindNews.run();
         fetchLiveNews(host, false, bindNews);
-        sCardRefreshers.put(card, () -> fetchLiveNews(host, false, bindNews));
+        registerCardRefresher(card, () -> fetchLiveNews(host, false, bindNews));
         card.setOnClickListener(v -> showNewsDialog(host, () -> {
             sNewsIdx++;
             bindNews.run();
@@ -3477,7 +3518,7 @@ public final class HomeDashboard {
 
         bindTop.run();
         fetchTopMedia(host, false, bindTop);
-        sCardRefreshers.put(card, () -> fetchTopMedia(host, false, bindTop));
+        registerCardRefresher(card, () -> fetchTopMedia(host, false, bindTop));
         card.setOnClickListener(v -> showTopMediaDialog(host, () -> {
             sTopMediaIdx++;
             bindTop.run();
@@ -4555,7 +4596,7 @@ public final class HomeDashboard {
         if (!films.isEmpty()) state[0] = true;
         bind.run();
         fetchNowInCinemas(host, false, onFilms);
-        sCardRefreshers.put(card, () -> fetchNowInCinemas(host, false, onFilms));
+        registerCardRefresher(card, () -> fetchNowInCinemas(host, false, onFilms));
 
         card.setOnClickListener(v -> showCinemasDialog(host, films, state[0], state[1], onFilms));
         return card;
@@ -5148,7 +5189,7 @@ public final class HomeDashboard {
         } catch (Throwable ignored) {
         }
 
-        sCardRefreshers.put(card, bindRam);
+        registerCardRefresher(card, bindRam);
         sCleanupWidgetRefreshers.put(card, bindRam);
 
         final Runnable periodicTick = new Runnable() {

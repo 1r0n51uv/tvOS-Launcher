@@ -2,6 +2,18 @@
 
 Novità del fork italiano, la più recente in alto. Il workflow Release pubblica come note della release la sezione `## [VERSIONE]` della versione; l'app la mostra in Impostazioni → Aggiornamenti → Mostra le novità. Le note di upstream sono nelle sue [release](https://github.com/techgenius1/tvOS-Launcher/releases).
 
+## [2.5.0]
+
+Da upstream (2.5.0):
+
+- **Pannello delle notifiche** nella Home, con scelta delle app da nascondere, e **blocco app con PIN** a 4 cifre.
+- **Tutte le app** apribile da Button Mapper e Pannello di controllo, e **opzioni di alimentazione** (riavvia, spegni).
+- Colore dell'orologio a scelta (Liquid Glass, bianco, oro, azzurro, menta, rosa, lavanda) e due stili di dock: Banner e Quadrato compatto.
+- Qualità dello sfondo: compressa o a risoluzione nativa massima (usa più RAM sui box da 1 GB).
+- Correzioni al Button Mapper su alcune TV e alla Home su Xiaomi (FallbackHome).
+
+Del fork: il widget «Versetto del giorno» e i paesi extraeuropei delle notizie restano fuori; solo inglese e italiano.
+
 ## [2.3.2]
 
 Del fork:
