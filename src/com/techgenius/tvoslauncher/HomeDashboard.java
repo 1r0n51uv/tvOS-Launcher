@@ -49,9 +49,11 @@ import java.util.Calendar;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -1213,14 +1215,16 @@ public final class HomeDashboard {
         } else {
             favs.add(team);
         }
-        prefs(c).edit().putStringSet(KEY_FAV_TEAMS, favs).apply();
+        prefs(c).edit().putStringSet(KEY_FAV_TEAMS, favs).putLong(KEY_FAV_TEAM_IDS_TS, 0L)
+                .putLong(KEY_FOOTBALL_CACHE_TS, 0L).apply();
     }
 
     public static void addCustomFavoriteTeam(Context c, String team) {
         if (team == null || team.trim().isEmpty()) return;
         Set<String> favs = getFavoriteTeams(c);
         favs.add(team.trim());
-        prefs(c).edit().putStringSet(KEY_FAV_TEAMS, favs).apply();
+        prefs(c).edit().putStringSet(KEY_FAV_TEAMS, favs).putLong(KEY_FAV_TEAM_IDS_TS, 0L)
+                .putLong(KEY_FOOTBALL_CACHE_TS, 0L).apply();
     }
 
     // Fork: competitions the user switched off in Settings (never "all").
@@ -1353,6 +1357,7 @@ public final class HomeDashboard {
             } else {
                 codes.add(league);
             }
+            android.util.Log.i("tvOSFootball", "fetch " + league + " store=" + store + " leagues=" + codes);
             // Current window plus each of the next days, so the coming matches (favourites too) are there
             // even when they are not in the league's current matchday.
             java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(6);
@@ -1363,13 +1368,22 @@ public final class HomeDashboard {
                     futures.add(pool.submit(() -> {
                         List<MatchItem> out = new ArrayList<MatchItem>();
                         boolean failed = false;
+                        int got = 0;
                         for (String url : scoreboardUrlsForLeague(code)) {
-                            try {
-                                out.addAll(parseEspnEvents(c, httpGet(url), code));
-                            } catch (Throwable t) {
-                                failed = true;
+                            List<MatchItem> part = null;
+                            for (int attempt = 0; attempt < 2 && part == null; attempt++) {
+                                try {
+                                    part = parseEspnEvents(c, httpGet(url), code);
+                                } catch (Throwable t) {
+                                    android.util.Log.w("tvOSFootball", "fetch failed (" + attempt + "): " + url + " " + t);
+                                    if (attempt == 0) {
+                                        try { Thread.sleep(400); } catch (InterruptedException ignored) {}
+                                    }
+                                }
                             }
+                            if (part == null) failed = true; else { out.addAll(part); got += part.size(); }
                         }
+                        android.util.Log.i("tvOSFootball", code + ": " + got + " events" + (failed ? " (some requests failed)" : ""));
                         // A request that failed must not make the league's matches vanish from the widget:
                         // keep what we had for it.
                         if (failed && store) {
@@ -1393,6 +1407,21 @@ public final class HomeDashboard {
                 pool.shutdown();
             }
 
+            // Favourite teams: their own next match from the team's schedule (every competition, even
+            // one switched off or beyond the week the scoreboards cover).
+            if (store && "all".equals(league)) {
+                for (MatchItem fm : fetchFavouriteNextMatches(c)) {
+                    String key = (fm.id != null && !fm.id.isEmpty())
+                            ? fm.id : (fm.homeTeam + "|" + fm.awayTeam + "|" + fm.startEpochMs);
+                    if (seenIds.add(key)) {
+                        all.add(fm);
+                    } else {
+                        for (MatchItem m : all) {
+                            if (key.equals(m.id) && m.leagueCode.isEmpty()) m.leagueCode = fm.leagueCode;
+                        }
+                    }
+                }
+            }
             sortMatches(c, all);
             List<MatchItem> result = all;
             if (store) {
@@ -1406,6 +1435,129 @@ public final class HomeDashboard {
             final List<MatchItem> res = result;
             if (cb != null) MAIN.post(() -> cb.onResult(res));
         });
+    }
+
+    // Fork: favourite team -> ESPN team id, resolved from the domestic leagues' team lists.
+    private static final String KEY_FAV_TEAM_IDS = "football_fav_team_ids";
+    private static final String KEY_FAV_TEAM_IDS_TS = "football_fav_team_ids_ts";
+    private static final String[] TEAM_LIST_LEAGUES = { "ita.1", "eng.1", "esp.1", "ger.1", "fra.1", "ned.1", "por.1" };
+
+    /** Short label of a competition for the widget rows. */
+    static String leagueShortLabel(String code, String fallback) {
+        if (code != null) {
+            switch (code) {
+                case "ita.1": return "Serie A";
+                case "ita.coppa_italia": return "Coppa Italia";
+                case "uefa.champions": return "Champions";
+                case "uefa.europa": return "Europa League";
+                case "uefa.europa.conf": return "Conference";
+                case "uefa.nations": return "Nations League";
+                case "fifa.world": return "Mondiali";
+                case "eng.1": return "Premier";
+                case "eng.fa": return "FA Cup";
+                case "esp.1": return "LaLiga";
+                case "esp.copa_del_rey": return "Copa del Rey";
+                case "ger.1": return "Bundesliga";
+                case "ger.dfb_pokal": return "DFB-Pokal";
+                case "fra.1": return "Ligue 1";
+                case "ned.1": return "Eredivisie";
+                case "por.1": return "Liga Portugal";
+                default: break;
+            }
+        }
+        return fallback == null ? "" : fallback;
+    }
+
+    private static boolean sameTeam(String fav, String name) {
+        if (fav == null || name == null || name.isEmpty()) return false;
+        String f = normalizeTeamName(fav).trim(), n = normalizeTeamName(name).trim();
+        if (f.isEmpty() || n.isEmpty()) return false;
+        return n.contains(f) || (n.length() >= 4 && f.contains(n));
+    }
+
+    /** Ids of the favourite teams (normalized name -> id); team lists fetched at most once a day. */
+    private static Map<String, String> favouriteTeamIds(Context c, Set<String> favs) {
+        SharedPreferences sp = prefs(c);
+        Map<String, String> ids = new HashMap<String, String>();
+        try {
+            JSONObject o = new JSONObject(sp.getString(KEY_FAV_TEAM_IDS, "{}"));
+            java.util.Iterator<String> it = o.keys();
+            while (it.hasNext()) {
+                String k = it.next();
+                ids.put(k, o.optString(k));
+            }
+        } catch (Throwable ignored) {}
+        boolean missing = false;
+        for (String f : favs) if (f != null && !f.trim().isEmpty() && !ids.containsKey(normalizeTeamName(f))) missing = true;
+        long ts = sp.getLong(KEY_FAV_TEAM_IDS_TS, 0L);
+        // Nothing to look up, or looked up less than a day ago (a name ESPN doesn't know stays missing).
+        if (!missing || System.currentTimeMillis() - ts < 24L * 3600_000L) return ids;
+        for (String code : TEAM_LIST_LEAGUES) {
+            try {
+                JSONObject root = new JSONObject(httpGet(
+                        "https://site.api.espn.com/apis/site/v2/sports/soccer/" + code + "/teams"));
+                JSONArray teams = root.getJSONArray("sports").getJSONObject(0)
+                        .getJSONArray("leagues").getJSONObject(0).getJSONArray("teams");
+                for (int i = 0; i < teams.length(); i++) {
+                    JSONObject t = teams.getJSONObject(i).optJSONObject("team");
+                    if (t == null) continue;
+                    for (String f : favs) {
+                        String key = normalizeTeamName(f);
+                        if (ids.containsKey(key)) continue;
+                        if (sameTeam(f, t.optString("shortDisplayName")) || sameTeam(f, t.optString("displayName"))
+                                || sameTeam(f, t.optString("name"))) {
+                            ids.put(key, t.optString("id"));
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+        JSONObject out = new JSONObject();
+        try {
+            for (Map.Entry<String, String> e : ids.entrySet()) out.put(e.getKey(), e.getValue());
+        } catch (Throwable ignored) {}
+        sp.edit().putString(KEY_FAV_TEAM_IDS, out.toString()).putLong(KEY_FAV_TEAM_IDS_TS, System.currentTimeMillis()).apply();
+        return ids;
+    }
+
+    /** The next (or live) match of each favourite team, from its schedule across every competition. */
+    private static List<MatchItem> fetchFavouriteNextMatches(Context c) {
+        List<MatchItem> out = new ArrayList<MatchItem>();
+        Set<String> favs = getFavoriteTeams(c);
+        if (favs.isEmpty()) return out;
+        Map<String, String> ids = favouriteTeamIds(c, favs);
+        Set<String> done = new HashSet<String>();
+        for (String f : favs) {
+            String id = ids.get(normalizeTeamName(f));
+            if (id == null || id.isEmpty()) android.util.Log.w("tvOSFootball", "favourite " + f + ": team id not found");
+            if (id == null || id.isEmpty() || !done.add(id)) continue;
+            try {
+                JSONObject root = new JSONObject(httpGet("https://site.api.espn.com/apis/site/v2/sports/soccer/all/teams/"
+                        + id + "/schedule?fixture=true"));
+                JSONArray events = root.optJSONArray("events");
+                if (events == null) continue;
+                MatchItem best = null;
+                for (int i = 0; i < events.length(); i++) {
+                    JSONObject ev = events.optJSONObject(i);
+                    if (ev == null) continue;
+                    JSONObject lg = ev.optJSONObject("league");
+                    String slug = lg != null ? lg.optString("slug", "") : "";
+                    JSONObject wrap = new JSONObject().put("events", new JSONArray().put(ev));
+                    for (MatchItem m : parseEspnEvents(c, wrap.toString(), slug)) {
+                        if (m.isFinished) continue;
+                        m.isFav = true;
+                        if (best == null || (m.isLive && !best.isLive)
+                                || (m.isLive == best.isLive && m.startEpochMs < best.startEpochMs)) best = m;
+                    }
+                }
+                if (best != null) out.add(best);
+                android.util.Log.i("tvOSFootball", "favourite " + f + " (" + id + "): "
+                        + (best == null ? "no upcoming match" : best.homeTeam + "-" + best.awayTeam + " " + best.leagueCode));
+            } catch (Throwable t) {
+                android.util.Log.w("tvOSFootball", "favourite " + f + " schedule failed: " + t);
+            }
+        }
+        return out;
     }
 
     private static void sortMatches(Context c, List<MatchItem> list) {
@@ -1426,11 +1578,8 @@ public final class HomeDashboard {
 
     private static boolean isTeamFav(String teamName, Set<String> favs) {
         if (teamName == null || favs == null) return false;
-        String lower = normalizeTeamName(teamName);
         for (String f : favs) {
-            if (f != null && !f.isEmpty() && lower.contains(normalizeTeamName(f))) {
-                return true;
-            }
+            if (sameTeam(f, teamName)) return true;
         }
         return false;
     }
@@ -1492,7 +1641,10 @@ public final class HomeDashboard {
                             }
                         }
                     }
-                    String score = teamEntry.optString("score", "0");
+                    // Scoreboards give the score as a string, team schedules as {value, displayValue}.
+                    JSONObject scoreObj = teamEntry.optJSONObject("score");
+                    String score = scoreObj != null ? scoreObj.optString("displayValue", "0")
+                            : teamEntry.optString("score", "0");
                     if ("home".equalsIgnoreCase(homeAway)) {
                         item.homeTeam = tName;
                         item.homeLogo = tLogo;
@@ -1977,7 +2129,8 @@ public final class HomeDashboard {
         List<MatchItem> upcoming = new ArrayList<MatchItem>();
         for (MatchItem m : src) {
             if (m.isFinished) continue;
-            if (!m.leagueCode.isEmpty() && !isLeagueEnabled(c, m.leagueCode)) continue;
+            // A favourite's match shows whatever its competition; the others only from enabled ones.
+            if (!m.isFav && !m.leagueCode.isEmpty() && !isLeagueEnabled(c, m.leagueCode)) continue;
             upcoming.add(m);
         }
         Collections.sort(upcoming, new Comparator<MatchItem>() {
@@ -1996,9 +2149,8 @@ public final class HomeDashboard {
             boolean take = false;
             for (String f : favs) {
                 if (f == null || f.isEmpty()) continue;
-                String nf = normalizeTeamName(f);
-                if (normalizeTeamName(m.homeTeam).contains(nf) || normalizeTeamName(m.awayTeam).contains(nf)) {
-                    if (seenFav.add(nf)) take = true;
+                if (sameTeam(f, m.homeTeam) || sameTeam(f, m.awayTeam)) {
+                    if (seenFav.add(normalizeTeamName(f))) take = true;
                 }
             }
             if (take) out.add(m); else rest.add(m);
@@ -2073,7 +2225,7 @@ public final class HomeDashboard {
                 StringBuilder sigSb = new StringBuilder().append(liveCount).append('|').append(list.get(0).leagueName);
                 for (int i = 0; i < showCount; i++) {
                     MatchItem m = list.get(i);
-                    sigSb.append(';').append(m.isFav).append('|').append(m.homeTeam).append('|').append(m.awayTeam)
+                    sigSb.append(';').append(m.isFav).append('|').append(m.leagueCode).append('|').append(m.homeTeam).append('|').append(m.awayTeam)
                             .append('|').append(m.homeScore).append(':').append(m.awayScore)
                             .append('|').append(m.isLive).append('|').append(m.isFinished).append('|').append(m.statusText);
                 }
@@ -2083,7 +2235,7 @@ public final class HomeDashboard {
                 }
                 lastMatchSig[0] = sig;
                 matchRows.removeAllViews();
-                badgeTv.setText(liveCount > 0 ? ("● " + liveCount + " LIVE") : list.get(0).leagueName);
+                badgeTv.setText(liveCount > 0 ? ("● " + liveCount + " LIVE") : "");
                 badgeTv.setTextColor(liveCount > 0 ? 0xFF4ADE80 : 0x88FFFFFF);
 
                 int logoPx = dp(host, 14);
@@ -2097,6 +2249,21 @@ public final class HomeDashboard {
                                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                         rlp.topMargin = dp(host, 2);
                         r.setLayoutParams(rlp);
+                    }
+
+                    // Competition of the match (the favourite's too), small and dim before the logos.
+                    String lgLabel = leagueShortLabel(m.leagueCode, m.leagueName);
+                    if (!lgLabel.isEmpty()) {
+                        TextView lgTv = new TextView(host);
+                        lgTv.setText(lgLabel);
+                        lgTv.setTextColor(m.isFav ? 0xCCFDE047 : 0x88FFFFFF);
+                        lgTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.2f);
+                        lgTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+                        lgTv.setSingleLine(true);
+                        LinearLayout.LayoutParams lgLp = new LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                        lgLp.rightMargin = dp(host, 5);
+                        r.addView(lgTv, lgLp);
                     }
 
                     if (m.homeLogo != null && !m.homeLogo.isEmpty()) {

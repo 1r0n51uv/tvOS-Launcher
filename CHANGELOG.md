@@ -2,6 +2,16 @@
 
 Novità del fork italiano, la più recente in alto. Il workflow Release pubblica come note della release la sezione `## [VERSIONE]` della versione; l'app la mostra in Impostazioni → Aggiornamenti → Mostra le novità. Le note di upstream sono nelle sue [release](https://github.com/techgenius1/tvOS-Launcher/releases).
 
+## [2.5.4]
+
+Del fork:
+
+- Calcio, widget: la prossima partita di ogni squadra preferita arriva dal calendario della squadra (tutte le competizioni, anche oltre la settimana e anche se il campionato è nascosto) ed è sempre in cima. Ogni riga mostra il campionato (Serie A, Coppa Italia, Champions…). Le richieste fallite si riprovano una volta.
+- Tema Natale: le luci cambiano gioco ogni pochi secondi (scintillio, rincorsa, alternate, respiro, onda di colori) e hanno la forma delle lampadine a goccia; la neve cade in forme diverse (fiocchi, cristalli, stelline) e si posa sopra i widget e le app, con forme diverse per ciascuno (cumulo, cresta, ghiaccioli, accumulo su un lato); ogni tanto passa Babbo Natale con la slitta e le renne, Rudolph in testa.
+- Tema Capodanno: molti più fuochi e di tipi diversi (peonia, crisantemo, salice dorato, anello, doppio anello, palma, glitter, crossette), anche a raffica; ogni tanto piovono banconote e monete.
+- Impostazioni → Aspetto e scene → Liquid Glass: rifrazione sui bordi, luce sul bordo, tinta del vetro e la «Lente liquida» sperimentale (frange di colore sui bordi e due riflessi, ispirata a Liquid-Glass-Android).
+- Sfondi da Reddit: la Home non resta più ferma sull'immagine di passaggio quando la dissolvenza tra due sfondi si interrompe, che teneva fermo anche l'orologio.
+
 ## [2.5.3]
 
 Del fork:
