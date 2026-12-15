@@ -2,6 +2,12 @@
 
 Novità del fork italiano, la più recente in alto. Il workflow Release pubblica come note della release la sezione `## [VERSIONE]` della versione; l'app la mostra in Impostazioni → Aggiornamenti → Mostra le novità. Le note di upstream sono nelle sue [release](https://github.com/techgenius1/tvOS-Launcher/releases).
 
+## [2.5.8]
+
+Del fork:
+
+- Sfondi animati di Reddit: se tra i post dei subreddit scelti ci sono brevi video o GIF (convertite in video), vengono scaricati e riprodotti in loop, senza audio, dietro l'orologio e il dock, sia nella Home con le scene sia in quella classica. Il vetro di dock e widget usa un fotogramma fisso del video. Si regola in Impostazioni → Aspetto e scene → Sfondi animati di Reddit: Spento, Leggero (fino a 720p e 15 secondi) o Pieno (fino a 1080p e 30 secondi). Con Spento restano solo le immagini fisse. Se un video non si scarica o non è adatto, resta l'immagine.
+
 ## [2.5.7]
 
 Del fork:

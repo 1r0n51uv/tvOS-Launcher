@@ -1386,7 +1386,24 @@ public final class Scenes {
             return ls != null ? ls.bg : null;
         }
 
+        /** Fork: set by Home; re-evaluates the animated wallpaper whenever the current scene changes. */
+        Runnable videoSync;
+        /** Fork: the current scene's wallpaper is a playing video behind this view; do not paint it. */
+        private boolean videoMode;
+
+        boolean currentIsReddit() {
+            return !lockScreenMode && REDDIT_WALLPAPER_ID.equals(baseSceneId(currentId));
+        }
+
+        void setVideoMode(boolean on) {
+            if (videoMode == on) return;
+            videoMode = on;
+            cachedFrameKey = null;
+            invalidate();
+        }
+
         private void notifySceneBackdrop() {
+            if (videoSync != null) videoSync.run();
             if (listener != null) {
                 LoadedScene ls = ensureLoaded(currentId);
                 if (ls != null && ls.bg != null && ls.bg != lastNotifiedBg) {
@@ -1897,13 +1914,13 @@ public final class Scenes {
         }
 
         private Bitmap.Config frameBitmapConfig() {
-            return (classicClockOnlyMode || CustomMedia.isMaxResolutionWallpaperEnabled(getContext()))
+            return (classicClockOnlyMode || videoMode || CustomMedia.isMaxResolutionWallpaperEnabled(getContext()))
                     ? Bitmap.Config.ARGB_8888 : Bitmap.Config.RGB_565;
         }
 
         private String buildFrameKey(Context ctx, String sceneId, int fw, int fh) {
             int cSlot = Math.max(1, customSlotFromId(baseSceneId(sceneId)));
-            return sceneId + "|" + lockScreenMode + "|" + classicClockOnlyMode + "|"
+            return sceneId + "|" + lockScreenMode + "|" + classicClockOnlyMode + "|" + videoMode + "|"
                     + CustomMedia.isMaxResolutionWallpaperEnabled(ctx) + "|"
                     + isSmallClockEnabled(ctx) + "|"
                     + formatTime(ctx) + "|"
@@ -1984,7 +2001,7 @@ public final class Scenes {
             }
 
             Spec sp = ls.spec;
-            if (!classicClockOnlyMode) {
+            if (!classicClockOnlyMode && !(videoMode && REDDIT_WALLPAPER_ID.equals(baseSceneId(ls.spec.id)))) {
                 // 1. Background image (center-crop)
                 drawCenterCrop(canvas, ls.bg, w, h);
 
