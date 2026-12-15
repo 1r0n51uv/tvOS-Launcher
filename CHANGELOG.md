@@ -2,6 +2,12 @@
 
 Novità del fork italiano, la più recente in alto. Il workflow Release pubblica come note della release la sezione `## [VERSIONE]` della versione; l'app la mostra in Impostazioni → Aggiornamenti → Mostra le novità. Le note di upstream sono nelle sue [release](https://github.com/techgenius1/tvOS-Launcher/releases).
 
+## [2.5.6]
+
+Del fork:
+
+- Liquid Glass anche nelle Impostazioni: nuova voce in Aspetto e scene → Liquid Glass nelle Impostazioni. Le righe diventano vetro vero, con la profondità scelta in «Rifrazione sui bordi» (spenta = vetro piatto).
+
 ## [2.5.5]
 
 Del fork:

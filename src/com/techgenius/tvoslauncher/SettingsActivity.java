@@ -1121,6 +1121,13 @@ public class SettingsActivity extends Activity {
                             (gp.getInt(MainActivity.LiquidGlass.PREF_TINT, 1) + 1) % 3).apply();
                     refreshAll();
                 });
+        choiceRow(tr("Liquid Glass in Settings", null),
+                tr("Rows of Settings in glass too; the depth follows Refraction at the edges", null),
+                gp.getBoolean(PREF_GLASS_SETTINGS, false),
+                () -> {
+                    gp.edit().putBoolean(PREF_GLASS_SETTINGS, !gp.getBoolean(PREF_GLASS_SETTINGS, false)).apply();
+                    rebuildMainRows();
+                });
         final String[] blurLabels = { tr("Light", null), tr("Normal", null), tr("Strong", null), tr("Maximum", null) };
         row(tr("Blur", null),
                 () -> blurLabels[Math.max(0, Math.min(3, gp.getInt(MainActivity.LiquidGlass.PREF_BLUR, 1)))],
@@ -1618,7 +1625,7 @@ public class SettingsActivity extends Activity {
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(u(13));
         bg.setColor(0x14FFFFFF);
-        r.setBackground(bg);
+        r.setBackground(settingsGlass(r, bg));
 
         int icSz = u(28);
         ImageView iconIv = new ImageView(this);
@@ -5107,7 +5114,7 @@ public class SettingsActivity extends Activity {
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(u(13));
         bg.setColor(0x14FFFFFF); // rgba(255, 255, 255, 0.08)
-        r.setBackground(bg);
+        r.setBackground(settingsGlass(r, bg));
 
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
@@ -5187,7 +5194,7 @@ public class SettingsActivity extends Activity {
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(u(13));
         bg.setColor(0x14FFFFFF);
-        r.setBackground(bg);
+        r.setBackground(settingsGlass(r, bg));
 
         // 16:9 Scene Thumbnail (.sthumb: 5.5rem x 3.125rem -> 46dp x 26dp)
         int tw = u(46), th = u(26);
@@ -5361,7 +5368,7 @@ public class SettingsActivity extends Activity {
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(u(13));
         bg.setColor(0x14FFFFFF);
-        r.setBackground(bg);
+        r.setBackground(settingsGlass(r, bg));
 
         int tw = u(46), th = u(26);
         ImageView thumb = new ImageView(this);
@@ -5507,7 +5514,7 @@ public class SettingsActivity extends Activity {
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(u(13));
         bg.setColor(0x14FFFFFF);
-        r.setBackground(bg);
+        r.setBackground(settingsGlass(r, bg));
 
         int tw = u(46), th = u(26);
         ImageView thumb = new ImageView(this);
@@ -5631,7 +5638,7 @@ public class SettingsActivity extends Activity {
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(u(13));
         bg.setColor(0x14FFFFFF);
-        r.setBackground(bg);
+        r.setBackground(settingsGlass(r, bg));
 
         int tw = u(46), th = u(26);
         ImageView thumb = new ImageView(this);
@@ -5781,7 +5788,7 @@ public class SettingsActivity extends Activity {
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(u(13));
         bg.setColor(0x14FFFFFF);
-        r.setBackground(bg);
+        r.setBackground(settingsGlass(r, bg));
 
         int tw = u(46), th = u(26);
         ImageView thumb = new ImageView(this);
@@ -5953,7 +5960,7 @@ public class SettingsActivity extends Activity {
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(u(13));
         bg.setColor(0x14FFFFFF);
-        r.setBackground(bg);
+        r.setBackground(settingsGlass(r, bg));
 
         int tw = u(46), th = u(26);
         ImageView thumb = new ImageView(this);
@@ -6058,7 +6065,7 @@ public class SettingsActivity extends Activity {
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(u(13));
         bg.setColor(0x14FFFFFF);
-        r.setBackground(bg);
+        r.setBackground(settingsGlass(r, bg));
 
         int tw = u(46), th = u(26);
         ImageView thumb = new ImageView(this);
@@ -6184,7 +6191,7 @@ public class SettingsActivity extends Activity {
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(u(13));
         bg.setColor(0x14FFFFFF);
-        r.setBackground(bg);
+        r.setBackground(settingsGlass(r, bg));
 
         int tw = u(46), th = u(26);
         ImageView thumb = new ImageView(this);
@@ -6301,7 +6308,7 @@ public class SettingsActivity extends Activity {
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(u(13));
         bg.setColor(0x14FFFFFF);
-        r.setBackground(bg);
+        r.setBackground(settingsGlass(r, bg));
 
         int tw = u(46), th = u(26);
         ImageView thumb = new ImageView(this);
@@ -6358,6 +6365,25 @@ public class SettingsActivity extends Activity {
         String get();
     }
 
+    static final String PREF_GLASS_SETTINGS = "glass_settings";
+
+    /**
+     * Fork: with "Liquid Glass in Settings" on, the rows are real Liquid Glass over the blurred
+     * backdrop (same drawable as the dock and the cards); the depth is the Refraction level chosen
+     * in Look and scenes (Off = a flat frosted row). Otherwise just the plain rounded fill.
+     */
+    private android.graphics.drawable.Drawable settingsGlass(View host, GradientDrawable bg) {
+        if (!getSharedPreferences("settings", MODE_PRIVATE).getBoolean(PREF_GLASS_SETTINGS, false)) return bg;
+        MainActivity.LiquidGlass g = new MainActivity.LiquidGlass(u(13), 0x1F000000,
+                () -> sCachedBackdropBmp, Ui.screen(this).x, Ui.screen(this).y, Ui.unit(this)).adaptive();
+        g.lens = u(5);
+        g.rimStrength = 0.45f;
+        g.hostView = host;
+        android.graphics.drawable.LayerDrawable ld = new android.graphics.drawable.LayerDrawable(
+                new android.graphics.drawable.Drawable[]{g, bg});
+        return ld;
+    }
+
     /** Standard value/cycle row (.srow in couch-tv): bold label on left, muted value on right. */
     View row(String label, Value value, Runnable action) {
         LinearLayout r = new LinearLayout(this);
@@ -6370,7 +6396,7 @@ public class SettingsActivity extends Activity {
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(u(13));
         bg.setColor(0x14FFFFFF);
-        r.setBackground(bg);
+        r.setBackground(settingsGlass(r, bg));
 
         TextView l = new TextView(this);
         l.setText(label);
@@ -6435,7 +6461,7 @@ public class SettingsActivity extends Activity {
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(u(13));
         bg.setColor(0x14FFFFFF);
-        r.setBackground(bg);
+        r.setBackground(settingsGlass(r, bg));
 
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);

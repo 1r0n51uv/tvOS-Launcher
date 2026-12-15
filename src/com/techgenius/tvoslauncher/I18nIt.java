@@ -99,6 +99,8 @@ final class I18nIt {
         it("Glass tint", "Tinta del vetro");
         it("Blur", "Sfocatura");
         it("Maximum", "Massima");
+        it("Liquid Glass in Settings", "Liquid Glass nelle Impostazioni");
+        it("Rows of Settings in glass too; the depth follows Refraction at the edges", "Anche le righe delle Impostazioni in vetro; la profondità segue la Rifrazione sui bordi");
         it("Low", "Basso");
         it("Medium", "Medio");
         it("High", "Alto");
