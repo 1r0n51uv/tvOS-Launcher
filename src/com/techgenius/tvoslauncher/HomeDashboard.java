@@ -1183,8 +1183,42 @@ public final class HomeDashboard {
         prefs(c).edit().putStringSet(KEY_FAV_TEAMS, favs).apply();
     }
 
+    // Fork: competitions the user switched off in Settings (never "all").
+    private static final String KEY_FOOTBALL_DISABLED = "football_disabled_leagues";
+
+    public static boolean isLeagueEnabled(Context c, String code) {
+        if ("all".equals(code)) return true;
+        Set<String> off = prefs(c).getStringSet(KEY_FOOTBALL_DISABLED, null);
+        return off == null || !off.contains(code);
+    }
+
+    /** Switches a competition on/off; the last enabled one can't be switched off. Returns false if refused. */
+    public static boolean toggleLeagueEnabled(Context c, String code) {
+        if ("all".equals(code)) return false;
+        Set<String> off = new HashSet<String>(prefs(c).getStringSet(KEY_FOOTBALL_DISABLED, new HashSet<String>()));
+        if (off.contains(code)) {
+            off.remove(code);
+        } else {
+            if (enabledLeagueCount(c) <= 1) return false;
+            off.add(code);
+        }
+        SharedPreferences.Editor ed = prefs(c).edit()
+                .putStringSet(KEY_FOOTBALL_DISABLED, off)
+                .putLong(KEY_FOOTBALL_CACHE_TS, 0L);
+        if (off.contains(prefs(c).getString(KEY_FOOTBALL_LEAGUE, "all"))) ed.putString(KEY_FOOTBALL_LEAGUE, "all");
+        ed.apply();
+        return true;
+    }
+
+    public static int enabledLeagueCount(Context c) {
+        int n = 0;
+        for (String[] lg : LEAGUES) if (!"all".equals(lg[0]) && isLeagueEnabled(c, lg[0])) n++;
+        return n;
+    }
+
     public static String getSelectedLeague(Context c) {
-        return prefs(c).getString(KEY_FOOTBALL_LEAGUE, "all");
+        String code = prefs(c).getString(KEY_FOOTBALL_LEAGUE, "all");
+        return isLeagueEnabled(c, code) ? code : "all";
     }
 
     public static void setSelectedLeague(Context c, String code) {
@@ -1259,11 +1293,14 @@ public final class HomeDashboard {
             try {
                 if ("all".equals(league)) {
                     // Fork: European competitions only (ESPN's "all" board covers the world).
-                    String[] codes = {
+                    String[] allCodes = {
                         "ita.1", "uefa.champions", "uefa.europa", "uefa.europa.conf", "uefa.nations",
                         "fifa.world", "ita.coppa_italia", "eng.1", "eng.fa", "esp.1", "esp.copa_del_rey",
                         "ger.1", "ger.dfb_pokal", "fra.1", "ned.1", "por.1"
                     };
+                    List<String> enabledCodes = new ArrayList<String>();
+                    for (String code : allCodes) if (isLeagueEnabled(c, code)) enabledCodes.add(code);
+                    String[] codes = enabledCodes.toArray(new String[0]);
                     String firstRaw = null;
                     for (String code : codes) {
                         try {
@@ -3731,6 +3768,9 @@ public final class HomeDashboard {
 
     private static void showFootballDialog(final MainActivity host, final Runnable onUpdated, final boolean favOnlyFilter) {
         final Dialog d = createNativeGlassDialog(host);
+        final boolean[] favOnly = { favOnlyFilter };
+        final int[] gen = { 0 };
+        final Runnable[] loadRef = new Runnable[1];
 
         LinearLayout panel = createModalContainer(host, dp(host, 680));
 
@@ -3747,23 +3787,11 @@ public final class HomeDashboard {
         headerRow.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView refreshPill = createActionPill(host, "↻ " + I18n.resourceString(host, R.string.text_refresh));
-        refreshPill.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                fetchFootballMatches(host, true, new FootballCallback() {
-                    @Override
-                    public void onResult(List<MatchItem> matches) {
-                        if (onUpdated != null) onUpdated.run();
-                        d.dismiss();
-                        showFootballDialog(host, onUpdated, favOnlyFilter);
-                    }
-                });
-            }
-        });
+        refreshPill.setOnClickListener(v -> loadRef[0].run());
         headerRow.addView(refreshPill);
         panel.addView(headerRow);
 
-        // Top actions row: [All / ★ Favorites filter] + [Competition picker] + [★ Favorite Teams]
+        // Top actions row: [filter picker] + [competition picker] + [★ Favorite Teams]
         LinearLayout actions = new LinearLayout(host);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setClipChildren(false);
@@ -3772,88 +3800,81 @@ public final class HomeDashboard {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         alp.topMargin = dp(host, 10);
 
-        final TextView filterBtn = createActionPill(host, favOnlyFilter
-                ? I18n.resourceString(host, R.string.text_filter_favorites)
-                : I18n.resourceString(host, R.string.text_filter_all_matches));
-        filterBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                d.dismiss();
-                showFootballDialog(host, onUpdated, !favOnlyFilter);
-            }
+        final TextView filterBtn = createActionPill(host, footballFilterLabel(host, favOnly[0]));
+        filterBtn.setOnClickListener(v -> {
+            final String[] ids = { "all", "fav" };
+            String[] labels = {
+                I18n.resourceString(host, R.string.text_filter_all_matches),
+                I18n.resourceString(host, R.string.text_filter_favorites)
+            };
+            showFootballPicker(host, I18n.s(host, "Filter", null), ids, labels, null,
+                    favOnly[0] ? "fav" : "all", id -> {
+                        boolean fo = "fav".equals(id);
+                        if (fo == favOnly[0]) return;
+                        favOnly[0] = fo;
+                        filterBtn.setText(footballFilterLabel(host, fo));
+                        loadRef[0].run();
+                    });
         });
         actions.addView(filterBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        String curLeague = getSelectedLeague(host);
-        String curLeagueLabel = LEAGUES[0][1];
-        for (String[] lg : LEAGUES) {
-            if (lg[0].equals(curLeague)) {
-                curLeagueLabel = lg[1];
-                break;
-            }
-        }
-        final TextView leagueBtn = createActionPill(host, curLeagueLabel);
+        final TextView leagueBtn = createActionPill(host, footballLeagueLabel(host));
         LinearLayout.LayoutParams lgLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f);
         lgLp.leftMargin = dp(host, 8);
-        leagueBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                String cLg = getSelectedLeague(host);
-                int ni = 0;
-                for (int i = 0; i < LEAGUES.length; i++) {
-                    if (LEAGUES[i][0].equals(cLg)) {
-                        ni = (i + 1) % LEAGUES.length;
-                        break;
-                    }
-                }
-                setSelectedLeague(host, LEAGUES[ni][0]);
-                fetchFootballMatches(host, true, new FootballCallback() {
-                    @Override
-                    public void onResult(List<MatchItem> matches) {
-                        if (onUpdated != null) onUpdated.run();
-                        d.dismiss();
-                        showFootballDialog(host, onUpdated, favOnlyFilter);
-                    }
-                });
+        leagueBtn.setOnClickListener(v -> {
+            List<String> ids = new ArrayList<String>();
+            List<String> labels = new ArrayList<String>();
+            for (String[] lg : LEAGUES) {
+                if (!isLeagueEnabled(host, lg[0])) continue;
+                ids.add(lg[0]);
+                labels.add(lg[1]);
             }
+            showFootballPicker(host, I18n.s(host, "Competition", null),
+                    ids.toArray(new String[0]), labels.toArray(new String[0]), null,
+                    getSelectedLeague(host), id -> {
+                        if (id.equals(getSelectedLeague(host))) return;
+                        setSelectedLeague(host, id);
+                        leagueBtn.setText(footballLeagueLabel(host));
+                        loadRef[0].run();
+                    });
         });
         actions.addView(leagueBtn, lgLp);
 
         TextView favBtn = createActionPill(host, "★ " + I18n.resourceString(host, R.string.text_football_fav_teams));
         LinearLayout.LayoutParams fblp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         fblp.leftMargin = dp(host, 8);
-        favBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                d.dismiss();
-                showFavoriteTeamsDialog(host, onUpdated);
-            }
+        favBtn.setOnClickListener(v -> {
+            d.dismiss();
+            showFavoriteTeamsDialog(host, onUpdated);
         });
         actions.addView(favBtn, fblp);
         panel.addView(actions, alp);
 
-        LinearLayout listCol = new LinearLayout(host);
+        final LinearLayout listCol = new LinearLayout(host);
         listCol.setOrientation(LinearLayout.VERTICAL);
 
-        List<MatchItem> allMatches = getCachedMatches(host);
-        List<MatchItem> matches = new ArrayList<MatchItem>();
-        for (MatchItem m : allMatches) {
-            if (!favOnlyFilter || m.isFav) {
-                matches.add(m);
-            }
-        }
-
-        if (matches.isEmpty()) {
-            TextView empty = new TextView(host);
-            empty.setText(favOnlyFilter
-                    ? I18n.resourceString(host, R.string.text_no_upcoming_or_live_matches_found_for_yo)
-                    : I18n.resourceString(host, R.string.text_football_no_matches));
-            empty.setTextColor(0x99FFFFFF);
-            empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-            empty.setPadding(0, dp(host, 20), 0, dp(host, 20));
-            listCol.addView(empty);
-        } else {
-            int logoPx = dp(host, 22);
+        final Runnable render = new Runnable() {
+            @Override
+            public void run() {
+                listCol.removeAllViews();
+                List<MatchItem> allMatches = getCachedMatches(host);
+                List<MatchItem> matches = new ArrayList<MatchItem>();
+                for (MatchItem m : allMatches) {
+                    if (!favOnly[0] || m.isFav) matches.add(m);
+                }
+                if (matches.isEmpty()) {
+                    TextView empty = new TextView(host);
+                    empty.setText(favOnly[0]
+                            ? I18n.resourceString(host, R.string.text_no_upcoming_or_live_matches_found_for_yo)
+                            : I18n.resourceString(host, R.string.text_football_no_matches));
+                    empty.setTextColor(0x99FFFFFF);
+                    empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+                    empty.setPadding(0, dp(host, 20), 0, dp(host, 20));
+                    listCol.addView(empty);
+                    return;
+                }
+                final Runnable load = loadRef[0];
+        int logoPx = dp(host, 22);
             for (int i = 0; i < Math.min(45, matches.size()); i++) {
                 final MatchItem m = matches.get(i);
                 final LinearLayout row = new LinearLayout(host);
@@ -3933,24 +3954,108 @@ public final class HomeDashboard {
                     @Override
                     public void onClick(View v) {
                         toggleFavoriteTeam(host, m.homeTeam);
-                        fetchFootballMatches(host, true, new FootballCallback() {
-                            @Override
-                            public void onResult(List<MatchItem> matches) {
-                                if (onUpdated != null) onUpdated.run();
-                                d.dismiss();
-                                showFootballDialog(host, onUpdated, favOnlyFilter);
-                            }
-                        });
+                        load.run();
                     }
                 });
                 listCol.addView(row, rlp);
             }
-        }
+            }
+        };
+
+        // Loading keeps the dialog open: skeleton rows until matches arrive, and results of an older
+        // request (the "all" board answers twice) never overwrite a newer one.
+        loadRef[0] = new Runnable() {
+            @Override
+            public void run() {
+                final int myGen = ++gen[0];
+                listCol.removeAllViews();
+                addFootballSkeleton(host, listCol, 6);
+                fetchFootballMatches(host, true, matches -> {
+                    if (myGen != gen[0] || !d.isShowing()) return;
+                    if (onUpdated != null) onUpdated.run();
+                    render.run();
+                });
+            }
+        };
 
         addModalScrollList(host, panel, listCol, 300, 10);
 
         presentNativeGlassDialog(host, d, panel);
+        render.run();
         filterBtn.requestFocus();
+    }
+
+    private static String footballFilterLabel(MainActivity host, boolean favOnly) {
+        return favOnly ? I18n.resourceString(host, R.string.text_filter_favorites)
+                : I18n.resourceString(host, R.string.text_filter_all_matches);
+    }
+
+    private static String footballLeagueLabel(MainActivity host) {
+        String cur = getSelectedLeague(host);
+        for (String[] lg : LEAGUES) if (lg[0].equals(cur)) return lg[1];
+        return LEAGUES[0][1];
+    }
+
+    /** Pulsing placeholder rows shown while the football list loads. */
+    private static void addFootballSkeleton(MainActivity host, LinearLayout col, int count) {
+        for (int i = 0; i < count; i++) {
+            View sk = new View(host);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(dp(host, 10));
+            bg.setColor(0x16FFFFFF);
+            sk.setBackground(bg);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(host, 44));
+            lp.topMargin = dp(host, 6);
+            col.addView(sk, lp);
+            android.animation.ObjectAnimator pulse = android.animation.ObjectAnimator.ofFloat(sk, "alpha", 0.35f, 1f);
+            pulse.setDuration(750);
+            pulse.setStartDelay(i * 90L);
+            pulse.setRepeatCount(android.animation.ObjectAnimator.INFINITE);
+            pulse.setRepeatMode(android.animation.ObjectAnimator.REVERSE);
+            pulse.start();
+            sk.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                @Override public void onViewAttachedToWindow(View v) {}
+                @Override public void onViewDetachedFromWindow(View v) { pulse.cancel(); }
+            });
+        }
+    }
+
+    private interface PickListener { void onPick(String id); }
+
+    /** Small popup (stacked over the current dialog) to pick one option from a list. */
+    private static void showFootballPicker(final MainActivity host, String titleText, final String[] ids,
+                                           String[] labels, String[] subs, String currentId,
+                                           final PickListener onPick) {
+        final Dialog pd = createNativeGlassDialog(host);
+        LinearLayout panel = createModalContainer(host, dp(host, 520));
+        TextView title = new TextView(host);
+        title.setText(titleText);
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        panel.addView(title);
+
+        LinearLayout col = new LinearLayout(host);
+        col.setOrientation(LinearLayout.VERTICAL);
+        View focus = null;
+        for (int i = 0; i < ids.length; i++) {
+            final String id = ids[i];
+            boolean cur = id.equals(currentId);
+            TextView row = createActionPill(host, (cur ? "✓  " : "      ") + labels[i]);
+            row.setOnClickListener(v -> {
+                pd.dismiss();
+                onPick.onPick(id);
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = dp(host, 6);
+            col.addView(row, lp);
+            if (cur || focus == null) focus = cur ? row : (focus == null ? row : focus);
+        }
+        addModalScrollList(host, panel, col, Math.min(340, 56 * ids.length + 24), 8);
+        presentNativeGlassDialog(host, pd, panel, false);
+        if (focus != null) focus.requestFocus();
     }
 
     private static void showFavoriteTeamsDialog(final MainActivity host, final Runnable onUpdated) {
@@ -4713,8 +4818,16 @@ public final class HomeDashboard {
     }
 
     static void presentNativeGlassDialog(final MainActivity host, final Dialog d, final LinearLayout panel) {
-        dismissActiveDialog();
-        sActiveDialog = d;
+        presentNativeGlassDialog(host, d, panel, true);
+    }
+
+    /** replaceActive=false stacks a picker on top of the open dialog instead of closing it. */
+    static void presentNativeGlassDialog(final MainActivity host, final Dialog d, final LinearLayout panel,
+                                         boolean replaceActive) {
+        if (replaceActive) {
+            dismissActiveDialog();
+            sActiveDialog = d;
+        }
         d.setOnDismissListener(dialog -> {
             if (sActiveDialog == dialog) sActiveDialog = null;
         });

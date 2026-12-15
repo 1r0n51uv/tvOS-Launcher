@@ -831,9 +831,25 @@ public class MainActivity extends Activity {
         updateStatusClockFormat();
         time.setAllCaps(true);
         // Internet status, left of the time: white when online, orange when there is no internet.
+        // Fork: it is its own focusable glass button; OK opens the network (Wi-Fi) settings.
         netIcon = new ImageView(this);
-        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(dp(24), dp(20));
-        nlp.rightMargin = dp(8);
+        netIcon.setScaleType(ImageView.ScaleType.CENTER);
+        LiquidGlass netGlass = new LiquidGlass(btn / 2f, 0x1F000000, glassSource, screenW, screenH, unit).adaptive();
+        netGlass.lens = dp(4);
+        netIcon.setBackground(netGlass);
+        netIcon.setFocusable(true);
+        netIcon.setClickable(true);
+        GradientDrawable netRing = new GradientDrawable();
+        netRing.setShape(GradientDrawable.OVAL);
+        netRing.setColor(Color.TRANSPARENT);
+        netRing.setStroke(dp(2), Color.WHITE);
+        netIcon.setOnFocusChangeListener((v, has) -> {
+            netIcon.setForeground(has ? netRing : null);
+            v.animate().scaleX(has ? 1.12f : 1f).scaleY(has ? 1.12f : 1f).setDuration(200).setInterpolator(LIFT).start();
+        });
+        netIcon.setOnClickListener(v -> ControlPanelOverlay.openWifiSettings(this));
+        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(btn, btn);
+        nlp.rightMargin = dp(10);
         // Liquid Glass capsule behind the network icon and time, matching the top-right glass buttons.
         LinearLayout timeChip = new LinearLayout(this);
         timeChip.setOrientation(LinearLayout.HORIZONTAL);
@@ -844,8 +860,8 @@ public class MainActivity extends Activity {
         timeChip.setBackground(chipGlass);
         timeChipView = timeChip;
         time.setShadowLayer(dp(8), 0, dp(1), 0x99000000);
-        timeChip.addView(netIcon, nlp);
         timeChip.addView(time);
+        clockBox.addView(netIcon, nlp);
         clockBox.addView(timeChip, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, btn));
 
         // Classic Big Clock Weather Shortcut button in top-right status row (when Big Clock is enabled on Classic look)

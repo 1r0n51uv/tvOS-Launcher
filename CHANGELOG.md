@@ -2,6 +2,14 @@
 
 Novità del fork italiano, la più recente in alto. Il workflow Release pubblica come note della release la sezione `## [VERSIONE]` della versione; l'app la mostra in Impostazioni → Aggiornamenti → Mostra le novità. Le note di upstream sono nelle sue [release](https://github.com/techgenius1/tvOS-Launcher/releases).
 
+## [2.3.2]
+
+Del fork:
+
+- Calcio: il campionato e il filtro si scelgono da un popup, non girano più al successivo a ogni tocco. La finestra resta aperta e, mentre carica, mostra degli scheletri invece di chiudersi e riaprirsi. Anche toccare una partita per i preferiti aggiorna l'elenco sul posto.
+- Impostazioni → Widget → «Campionati di calcio»: puoi nascondere i campionati che non ti interessano. Spariscono dal widget, dal selettore e da «All Leagues & Cups».
+- Home: l'icona di rete in alto a destra è ora un pulsante a sé, accanto all'ora. Mostra se c'è internet e, premendo OK, apre le impostazioni di rete.
+
 ## [2.3.1]
 
 Del fork:
