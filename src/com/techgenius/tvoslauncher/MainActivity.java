@@ -1898,6 +1898,9 @@ public class MainActivity extends Activity {
             return cfgTint <= 0 ? 0.55f : cfgTint == 1 ? 1f : 1.7f;
         }
 
+        /** When this glass sits inside a LayerDrawable, the view it is drawn for (to find its place on screen). */
+        View hostView;
+
         float effLens() {
             return lens * refractionK();
         }
@@ -2084,7 +2087,7 @@ public class MainActivity extends Activity {
 
         @Override public void draw(Canvas c) {
             Bitmap b = backdrop != null ? backdrop.get() : null;
-            Object cb = getCallback();
+            Object cb = hostView != null ? hostView : getCallback();
             boolean animatingView = false;
             if (cb instanceof View) {
                 View vw = (View) cb;
