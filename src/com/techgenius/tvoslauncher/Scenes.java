@@ -1452,7 +1452,12 @@ public final class Scenes {
                 CustomMedia.fetchNextRedditWallpaperAsync(getContext(), CustomMedia.SCOPE_SCENE, () -> {
                     if (gen != advanceGen || !isAttachedToWindow()) return;
                     folderFlipCounter = (folderFlipCounter + 1) % 2;
-                    prepareAndCrossfade(REDDIT_WALLPAPER_ID + "#" + folderFlipCounter, gen);
+                    // Fork: drop the copy cached two turns ago under the same key, or the scene (and the
+                    // clock's glass baked from it) would show the old picture while Home uses the new one.
+                    String redditId = REDDIT_WALLPAPER_ID + "#" + folderFlipCounter;
+                    LoadedScene stale = cache.remove(redditId);
+                    if (stale != null && !redditId.equals(currentId)) stale.recycle();
+                    prepareAndCrossfade(redditId, gen);
                 });
                 scheduleNextRotation();
                 return;
@@ -1514,28 +1519,47 @@ public final class Scenes {
                         return;
                     }
 
-                    if (fadeAnim != null) fadeAnim.cancel();
+                    if (fadeAnim != null) {
+                        ValueAnimator old = fadeAnim;
+                        fadeAnim = null;   // its end callback must not finish the new fade
+                        old.cancel();
+                    }
                     crossfade = 0f;
                     fadeAnim = ValueAnimator.ofFloat(0f, 1f);
                     fadeAnim.setDuration(1200L);
                     fadeAnim.addUpdateListener(a -> {
                         crossfade = (Float) a.getAnimatedValue();
-                        if (crossfade >= 1f) {
-                            if (cachedFrameBmp != null && !cachedFrameBmp.isRecycled()) {
-                                cachedFrameBmp.recycle();
-                            }
-                            cachedFrameBmp = nextFrameBmp;
-                            cachedFrameKey = nextFrameKey;
-                            nextFrameBmp = null;
-                            nextFrameKey = null;
-                            prevId = null;
-                            evictUnusedScenes();
-                        }
+                        if (crossfade >= 1f) finishCrossfade();
                         invalidate();
+                    });
+                    // Fork: a fade that is cancelled or ends short of 1 must not leave the two still
+                    // frames on screen, or the clock stays frozen at the time they were drawn.
+                    fadeAnim.addListener(new android.animation.AnimatorListenerAdapter() {
+                        @Override
+                        public void onAnimationEnd(android.animation.Animator anim) {
+                            if (anim == fadeAnim && prevId != null && nextFrameBmp != null) {
+                                crossfade = 1f;
+                                finishCrossfade();
+                                invalidate();
+                            }
+                        }
                     });
                     fadeAnim.start();
                 });
             });
+        }
+
+        private void finishCrossfade() {
+            if (nextFrameBmp == null) return;
+            if (cachedFrameBmp != null && !cachedFrameBmp.isRecycled() && cachedFrameBmp != nextFrameBmp) {
+                cachedFrameBmp.recycle();
+            }
+            cachedFrameBmp = nextFrameBmp;
+            cachedFrameKey = nextFrameKey;
+            nextFrameBmp = null;
+            nextFrameKey = null;
+            prevId = null;
+            evictUnusedScenes();
         }
 
         private LoadedScene loadSceneForId(Context c, String id) {
@@ -1905,6 +1929,10 @@ public final class Scenes {
             if (w <= 0 || h <= 0) return;
             fullDstRect.set(0, 0, w, h);
 
+            if (prevId != null && crossfade < 1f && (fadeAnim == null || !fadeAnim.isRunning())) {
+                crossfade = 1f;
+                finishCrossfade();
+            }
             if (prevId != null && crossfade < 1f && !classicClockOnlyMode
                     && cachedFrameBmp != null && !cachedFrameBmp.isRecycled()
                     && nextFrameBmp != null && !nextFrameBmp.isRecycled()) {

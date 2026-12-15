@@ -1357,6 +1357,7 @@ public final class HomeDashboard {
             } else {
                 codes.add(league);
             }
+            android.util.Log.i("tvOSFootball", "fetch " + league + " store=" + store + " leagues=" + codes);
             // Current window plus each of the next days, so the coming matches (favourites too) are there
             // even when they are not in the league's current matchday.
             java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(6);
@@ -1367,13 +1368,22 @@ public final class HomeDashboard {
                     futures.add(pool.submit(() -> {
                         List<MatchItem> out = new ArrayList<MatchItem>();
                         boolean failed = false;
+                        int got = 0;
                         for (String url : scoreboardUrlsForLeague(code)) {
-                            try {
-                                out.addAll(parseEspnEvents(c, httpGet(url), code));
-                            } catch (Throwable t) {
-                                failed = true;
+                            List<MatchItem> part = null;
+                            for (int attempt = 0; attempt < 2 && part == null; attempt++) {
+                                try {
+                                    part = parseEspnEvents(c, httpGet(url), code);
+                                } catch (Throwable t) {
+                                    android.util.Log.w("tvOSFootball", "fetch failed (" + attempt + "): " + url + " " + t);
+                                    if (attempt == 0) {
+                                        try { Thread.sleep(400); } catch (InterruptedException ignored) {}
+                                    }
+                                }
                             }
+                            if (part == null) failed = true; else { out.addAll(part); got += part.size(); }
                         }
+                        android.util.Log.i("tvOSFootball", code + ": " + got + " events" + (failed ? " (some requests failed)" : ""));
                         // A request that failed must not make the league's matches vanish from the widget:
                         // keep what we had for it.
                         if (failed && store) {
@@ -1519,6 +1529,7 @@ public final class HomeDashboard {
         Set<String> done = new HashSet<String>();
         for (String f : favs) {
             String id = ids.get(normalizeTeamName(f));
+            if (id == null || id.isEmpty()) android.util.Log.w("tvOSFootball", "favourite " + f + ": team id not found");
             if (id == null || id.isEmpty() || !done.add(id)) continue;
             try {
                 JSONObject root = new JSONObject(httpGet("https://site.api.espn.com/apis/site/v2/sports/soccer/all/teams/"
@@ -1540,7 +1551,11 @@ public final class HomeDashboard {
                     }
                 }
                 if (best != null) out.add(best);
-            } catch (Throwable ignored) {}
+                android.util.Log.i("tvOSFootball", "favourite " + f + " (" + id + "): "
+                        + (best == null ? "no upcoming match" : best.homeTeam + "-" + best.awayTeam + " " + best.leagueCode));
+            } catch (Throwable t) {
+                android.util.Log.w("tvOSFootball", "favourite " + f + " schedule failed: " + t);
+            }
         }
         return out;
     }

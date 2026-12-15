@@ -1075,6 +1075,42 @@ public class SettingsActivity extends Activity {
         choiceRow(tr("No theme", "Tema yok"), null,
                 Themes.NONE.equals(theme), () -> setSeasonalTheme(Themes.NONE));
 
+        // Fork: Liquid Glass of the dock, widgets and buttons.
+        section(tr("LIQUID GLASS", null));
+        final android.content.SharedPreferences gp = getSharedPreferences("settings", MODE_PRIVATE);
+        final String[] refrLabels = { tr("Off", null), tr("Light", null), tr("Normal", null), tr("Strong", null) };
+        final String[] rimLabels = { tr("Soft", null), tr("Normal", null), tr("Bright", null) };
+        final String[] tintLabels = { tr("Clear", null), tr("Normal", null), tr("Dark", null) };
+        row(tr("Refraction at the edges", null),
+                () -> refrLabels[Math.max(0, Math.min(3, gp.getInt(MainActivity.LiquidGlass.PREF_REFRACTION, 2)))],
+                () -> {
+                    gp.edit().putInt(MainActivity.LiquidGlass.PREF_REFRACTION,
+                            (gp.getInt(MainActivity.LiquidGlass.PREF_REFRACTION, 2) + 1) % 4).apply();
+                    refreshAll();
+                });
+        row(tr("Light on the rim", null),
+                () -> rimLabels[Math.max(0, Math.min(2, gp.getInt(MainActivity.LiquidGlass.PREF_RIM, 1)))],
+                () -> {
+                    gp.edit().putInt(MainActivity.LiquidGlass.PREF_RIM,
+                            (gp.getInt(MainActivity.LiquidGlass.PREF_RIM, 1) + 1) % 3).apply();
+                    refreshAll();
+                });
+        row(tr("Glass tint", null),
+                () -> tintLabels[Math.max(0, Math.min(2, gp.getInt(MainActivity.LiquidGlass.PREF_TINT, 1)))],
+                () -> {
+                    gp.edit().putInt(MainActivity.LiquidGlass.PREF_TINT,
+                            (gp.getInt(MainActivity.LiquidGlass.PREF_TINT, 1) + 1) % 3).apply();
+                    refreshAll();
+                });
+        choiceRow(tr("Liquid lens (experimental)", null),
+                tr("Colour fringes at the edges and two highlights, like iOS 26. Heavier on the TV", null),
+                gp.getBoolean(MainActivity.LiquidGlass.PREF_EXPERIMENTAL, false),
+                () -> {
+                    gp.edit().putBoolean(MainActivity.LiquidGlass.PREF_EXPERIMENTAL,
+                            !gp.getBoolean(MainActivity.LiquidGlass.PREF_EXPERIMENTAL, false)).apply();
+                    rebuildMainRows();
+                });
+
         if (scenesLook) {
             section(I18n.resourceString(SettingsActivity.this, R.string.text_night_scenes_clock));
             row(I18n.resourceString(SettingsActivity.this, R.string.text_small_clock),
